@@ -108,11 +108,11 @@ export function TestStudioScreen() {
     finally { setBusy(false); }
   };
 
-  const regenerate = async (scope: 'full'|'category', category?: QuestionKind) => {
+  const regenerate = async (scope: 'full'|'category'|'question', category?: QuestionKind, questionId?: string) => {
     if (!paper || busy) return;
     setBusy(true); setError(null);
     try {
-      await testStudioApi.regenerate(paper.id, { requestId: newRequestId(), expectedVersion: paper.version, scope, ...(category ? { category } : {}) });
+      await testStudioApi.regenerate(paper.id, { requestId: newRequestId(), expectedVersion: paper.version, scope, ...(category ? { category } : {}), ...(questionId ? { questionId } : {}) });
       await loadPaper(paper.id); await refresh();
     } catch (e) { setError(toMessage(e)); }
     finally { setBusy(false); }
@@ -167,8 +167,10 @@ export function TestStudioScreen() {
             const answer = answers.find((a) => a.questionId === q.id) ?? answerFor(q);
             return <Card key={q.id} style={{ gap: 9 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text variant="label" color={colors.primary}>{`${i + 1}. ${q.type.toUpperCase()} · ${q.marks} marks`}</Text>
-                {q.type !== 'mcq' ? null : <Text variant="caption" color={colors.primary} onPress={() => updateQuestion(q.id, { options: [...q.options] })}>Edit options</Text>}
+                <View style={{ flex: 1 }}>
+                  <Text variant="label" color={colors.primary}>{`${i + 1}. ${q.type.toUpperCase()} · ${q.marks} marks`}</Text>
+                  <Text variant="caption" color={colors.primary} onPress={() => Alert.alert('Regenerate this question?', 'Only this question and its answer will be replaced.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Regenerate', onPress: () => void regenerate('question', undefined, q.id) }])}>Regenerate question</Text>
+                </View>
               </View>
               <TextField label="Question" value={q.question} onChangeText={(question) => updateQuestion(q.id, { question })} multiline />
               {q.type === 'mcq' ? <TextField label="Options (one per line)" value={q.options.join('\n')} onChangeText={(value) => updateQuestion(q.id, { options: value.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 4) })} multiline numberOfLines={4} /> : null}
