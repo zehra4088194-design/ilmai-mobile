@@ -32,7 +32,7 @@ Chat flow (matches web): `POST /api/conversations[/:id/messages]` → one `POST 
 - **Quiz Studio (native):** generate MCQ/true-false/mixed quizzes, answer them, submit to the API for server-side scoring, see explanations and restore the most recent quiz/attempt.
 - Binary file sharing utilities and a GitHub Actions workflow for TypeScript, lint, unit tests and Android export.
 
-**Validation status:** Source is on `main`. GitHub Actions is now running the first full checks; the first run caught template-string escaping errors in the new screens, which have been corrected in later commits. Do not treat the native tools as device-tested until a green workflow and Android smoke test are recorded. No APK/AAB has been built or published in this pass.
+**Validation status (2026-11-28):** GitHub Actions run [46156342772](https://github.com/zehra4088194-design/ilmai-mobile./actions/runs/46156342772) passed on commit `c0fa68ad090ca5bb65eee75eb5b828727ea130ba`: npm install, TypeScript, ESLint, Jest unit tests and `npx expo export --platform android`. This verifies the app source and Android JavaScript bundle compile. It does **not** verify a real device/emulator session or create an installable APK/AAB. No EAS build or Play Store submission has been performed.
 
 ## Pending / external setup (do not fake)
 1. **Backend deployment:** deploy the latest `ilmai.online` Bearer-auth changes to production before exercising native API calls. Website browser cookie behaviour remains unchanged by the backend patch.
