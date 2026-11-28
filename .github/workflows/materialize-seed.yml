@@ -1,0 +1,42 @@
+name: Materialize native app source
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".seed/ilmai-mobile.tar.gz.b64"
+
+permissions:
+  contents: write
+
+jobs:
+  materialize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout seed commit
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extract the reviewed native app source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s .seed/ilmai-mobile.tar.gz.b64
+          mkdir -p /tmp/ilmai-mobile-source
+          base64 --decode .seed/ilmai-mobile.tar.gz.b64 | tar -xz -C /tmp/ilmai-mobile-source
+          rsync -a --delete --exclude='.git/' /tmp/ilmai-mobile-source/ ./
+          rm -rf .seed
+      - name: Commit the complete application
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No source changes to commit."
+            exit 0
+          fi
+          git commit -m "Add reviewed Ilm AI native Android application"
+          git push origin HEAD:main
