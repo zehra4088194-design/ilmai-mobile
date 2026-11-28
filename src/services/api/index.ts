@@ -2,7 +2,7 @@ import { File } from 'expo-file-system';
 import { randomUUID } from 'expo-crypto';
 import { env } from '@/config/env';
 import type {
-  BillingPlan, ConversationDetail, ImageGenerateBody, ImageGenerationResult, ImageModelsResponse, ProjectDetail, VideoCreateBody, VideoJob, VideoModelsResponse, ConversationSummary, Folder, LibraryAsset, Me, MediaAsset, ModelsResponse, Project, Subscription, ThinkingEffort, UserFeature,
+  BillingPlan, ConversationDetail, ImageGenerateBody, ImageGenerationResult, ImageModelsResponse, ProjectDetail, VideoCreateBody, VideoJob, VideoModelsResponse, ConversationSummary, Folder, LibraryAsset, Me, MediaAsset, ModelsResponse, Project, Subscription, ThinkingEffort, UserFeature, PresentationResult, PresentationDeck, StudioLanguage, GammaStatus, GammaResult, TestConfig, TestHistoryItem, TestPolicy, TestPaper, StudentPaper, TestAnswer, TestExport, QuestionKind, QuizDetail, WebsiteResponse, WebsiteProject, WebsiteBuildCheck,
 } from '@/types/api';
 import { supabase } from '../supabase';
 import { ApiClient } from './client';
@@ -92,4 +92,58 @@ export const videoApi = {
   list: () => api.get<{ jobs: VideoJob[] }>('/api/generate/video').then((r) => r.jobs),
   create: (body: VideoCreateBody) => api.post<{ job: VideoJob; duplicate?: boolean }>('/api/generate/video', body).then((r) => r.job),
   get: (id: string) => api.get<{ job: VideoJob }>(`/api/generate/video/${id}`).then((r) => r.job),
+};
+
+export const presentationApi = {
+  gammaStatus: () => api.get<GammaStatus>('/api/generate/presentation/gamma'),
+  generate: (body: { requestId: string; topic: string; slides: number; language: StudioLanguage; model?: string }) =>
+    api.post<PresentationResult>('/api/generate/presentation', body, { timeoutMs: 150000, retries: 0 }),
+  startGamma: (body: { requestId: string; topic: string; slides: number; language: StudioLanguage; exportAs?: 'pptx'|'pdf'|null; themeId?: string; imageStyle: 'illustration'|'photorealistic'|'3D'|'lineArt'; textAmount: 'brief'|'medium'|'detailed'|'extensive' }) =>
+    api.post<{ status: 'pending'|'completed'; generationRequestId?: string } & Partial<GammaResult>>('/api/generate/presentation/gamma', body, { timeoutMs: 45000, retries: 0 }),
+  gammaProgress: (id: string) => api.get<{ status: 'pending'|'completed'|'failed'; progress?: string; error?: string } & Partial<GammaResult>>(`/api/generate/presentation/gamma/${encodeURIComponent(id)}`),
+  export: (body: { format: 'pptx'|'pdf'; language: StudioLanguage; theme: 'emerald'|'midnight'|'sand'; deck: PresentationDeck }) =>
+    api.postRaw('/api/generate/presentation/export', body, { timeoutMs: 150000 }),
+};
+
+export const testStudioApi = {
+  list: () => api.get<{ papers: TestHistoryItem[]; policy: TestPolicy; credits: number; isAdmin: boolean }>('/api/test-studio'),
+  generate: (body: TestConfig & { requestId: string; model?: string }) =>
+    api.post<{ paper: StudentPaper; warnings: string[] }>('/api/generate/test', body, { timeoutMs: 210000, retries: 0 }),
+  get: (id: string) => api.get<{ paper: TestPaper }>(`/api/test-studio/${id}`),
+  answers: (id: string) => api.get<{ answers: TestAnswer[]; stale: string[]; missing: string[]; complete: boolean; validationError: string | null }>(`/api/test-studio/${id}/answers`),
+  save: (id: string, body: { expectedVersion: number; config: TestConfig; questions: TestPaper['questions']; replacements: Omit<TestAnswer, 'revision'>[] }) =>
+    api.patch<{ saved: unknown; invalidatedAnswers: string[] }>(`/api/test-studio/${id}`, body),
+  regenerate: (id: string, body: { requestId: string; expectedVersion: number; scope: 'question'|'category'|'full'; questionId?: string; category?: QuestionKind; model?: string }) =>
+    api.post<{ paper: StudentPaper; warnings: string[] }>(`/api/test-studio/${id}/regenerate`, body, { timeoutMs: 210000, retries: 0 }),
+  exports: (id: string) => api.get<{ exports: TestExport[] }>(`/api/test-studio/${id}/export`),
+  createExport: (id: string, documentType: TestExport['documentType']) =>
+    api.post<{ exportId: string; documentType: string; version: number; fileSizeBytes: number; downloadUrl: string }>(`/api/test-studio/${id}/export`, { documentType }, { timeoutMs: 150000, retries: 0 }),
+  remove: (id: string) => api.delete<{ ok: true }>(`/api/test-studio/${id}`),
+};
+
+export const quizApi = {
+  generate: (body: { topic: string; count: number; difficulty: 'easy'|'medium'|'hard'; kind: 'mcq'|'tf'|'mixed'; language: string; context?: string; conversationId?: string }) =>
+    api.post<{ conversationId: string; messageId?: string; quizId: string; content: string }>('/api/quiz/generate', body, { timeoutMs: 150000, retries: 0 }),
+  get: (id: string) => api.get<QuizDetail>(`/api/quiz/${id}`),
+  attempt: (id: string, answers: number[], durationS: number) => api.post<{ score: number; total: number }>(`/api/quiz/${id}/attempt`, { answers, durationS }),
+};
+
+export const websiteApi = {
+  async generate(body: {
+    requestId: string; model: string; websiteName: string; idea: string; industry: string; audience: string; goal: string;
+    pages: string[]; style: string; primaryColor: string; accentColor: string; language: string; tone: string; features: string[];
+    contentDetails?: string; referenceSite?: string; contactDetails?: string;
+  }): Promise<WebsiteResponse> {
+    let raw = '';
+    await api.stream('/api/generate/website', body, { onText: (chunk) => { raw += chunk; } });
+    const frames = raw.split(/\r?\n/).filter((line) => line.startsWith('data:'));
+    const frame = frames.at(-1);
+    if (!frame) throw new Error('Website generation ended without a response. Check the server logs and try again.');
+    const envelope = JSON.parse(frame.slice(5).trim()) as { status: number; body: string };
+    const result = JSON.parse(envelope.body) as WebsiteResponse & { error?: string };
+    if (envelope.status < 200 || envelope.status >= 300) throw new Error(result.error || 'Website generation failed.');
+    return result;
+  },
+  verify: (requestId: string, project: WebsiteProject) =>
+    api.post<{ buildCheck: WebsiteBuildCheck }>('/api/generate/website/verify', { requestId, project }, { timeoutMs: 360000, retries: 0 }),
 };
