@@ -116,6 +116,31 @@ export class ApiClient {
     }
   }
 
+  /** Authenticated POST that returns a binary response (PPTX/PDF exports). */
+  async postRaw(path: string, body: unknown, opts: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<{ bytes: Uint8Array; headers: Headers }> {
+    let refreshed = false;
+    for (;;) {
+      const t = withTimeout(opts.signal, opts.timeoutMs ?? 120000);
+      try {
+        const res = await (this.o.streamFetchImpl ?? streamFetch)(this.url(path), {
+          method: 'POST', signal: t.signal,
+          headers: await this.headers({ 'Content-Type': 'application/json', Accept: '*/*' }),
+          body: JSON.stringify(body),
+        });
+        if (res.status === 401 && !refreshed && this.o.onUnauthorized) {
+          refreshed = true;
+          if (await this.o.onUnauthorized()) continue;
+        }
+        if (!res.ok) throw parseErrorBody(res.status, await res.text().catch(() => ''));
+        return { bytes: new Uint8Array(await res.arrayBuffer()), headers: res.headers as unknown as Headers };
+      } catch (e) {
+        if (e instanceof ApiError) throw e;
+        if (opts.signal?.aborted) throw new ApiError(0, 'Cancelled', 'aborted');
+        throw new ApiError(0, t.timedOut() ? 'The file export timed out.' : 'Could not download the exported file.', t.timedOut() ? 'timeout' : 'network');
+      } finally { t.done(); }
+    }
+  }
+
   /** Raw-bytes POST (used by the media upload proxy, which requires exact Content-Length and a matching Content-Type). */
   async postBytes<T>(path: string, bytes: Uint8Array, contentType: string, opts: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<T> {
     const t = withTimeout(opts.signal, opts.timeoutMs ?? 120000);
