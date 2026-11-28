@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - ".seed/ilmai-mobile.tar.gz.b64"
+      - ".seed/READY"
 
 permissions:
   contents: write
@@ -22,9 +22,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -s .seed/ilmai-mobile.tar.gz.b64
+          test -s .seed/READY
           mkdir -p /tmp/ilmai-mobile-source
-          base64 --decode .seed/ilmai-mobile.tar.gz.b64 | tar -xz -C /tmp/ilmai-mobile-source
+          cat .seed/part-*.b64 | base64 --decode | tar -xz -C /tmp/ilmai-mobile-source
           rsync -a --delete --exclude='.git/' /tmp/ilmai-mobile-source/ ./
           rm -rf .seed
       - name: Commit the complete application
