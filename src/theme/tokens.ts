@@ -31,3 +31,6 @@ export const fonts = {
   semibold: 'PlusJakartaSans_600SemiBold',
   bold: 'PlusJakartaSans_700Bold',
 } as const;
+
+/** Noto Nastaliq Urdu (loaded in the root layout) for Urdu / Arabic-script text. */
+export const urduFonts = { regular: 'NotoNastaliqUrdu_400Regular', bold: 'NotoNastaliqUrdu_700Bold' } as const;

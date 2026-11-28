@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
-import { fonts, radius } from '@/theme/tokens';
+import { fonts, radius, urduFonts } from '@/theme/tokens';
+import { hasArabicScript } from '@/utils/script';
 import { useTheme } from '@/theme/ThemeProvider';
 import type { ThinkingEffort } from '@/types/api';
 import { IconButton } from './IconButton';
@@ -10,10 +11,11 @@ export type PendingAttachment = { id: string; name: string; uploading?: boolean 
 const THINK: (ThinkingEffort | 'auto')[] = ['auto', 'low', 'medium', 'high'];
 
 /** Message input (web Composer): attach, thinking effort, send / stop. */
-export function Composer({ value, onChangeText, onSend, onStop, busy, disabled, placeholder = 'Message Ilm AI…', onAttach, attachments = [], onRemoveAttachment, thinking = 'auto', onThinkingChange, canThink }: {
+export function Composer({ value, onChangeText, onSend, onStop, busy, disabled, placeholder = 'Message Ilm AI…', onAttach, attachments = [], onRemoveAttachment, thinking = 'auto', onThinkingChange, canThink, onEnhance, enhancing, onMic, listening }: {
   value: string; onChangeText: (t: string) => void; onSend: () => void; onStop?: () => void; busy?: boolean; disabled?: boolean; placeholder?: string;
   onAttach?: () => void; attachments?: PendingAttachment[]; onRemoveAttachment?: (id: string) => void;
   thinking?: ThinkingEffort | 'auto'; onThinkingChange?: (t: ThinkingEffort | 'auto') => void; canThink?: boolean;
+  onEnhance?: () => void; enhancing?: boolean; onMic?: () => void; listening?: boolean;
 }) {
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
@@ -32,7 +34,7 @@ export function Composer({ value, onChangeText, onSend, onStop, busy, disabled, 
       ) : null}
       <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={colors.mutedForeground} multiline maxLength={20000}
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} editable={!disabled}
-        style={{ maxHeight: 140, minHeight: 40, paddingHorizontal: 10, paddingTop: 8, color: colors.foreground, fontFamily: fonts.regular, fontSize: 15, writingDirection: 'auto' }} />
+        style={{ maxHeight: 140, minHeight: 40, paddingHorizontal: 10, paddingTop: 8, color: colors.foreground, fontFamily: hasArabicScript(value) ? urduFonts.regular : fonts.regular, fontSize: 15, writingDirection: 'auto' }} />
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         {onAttach ? <IconButton icon="attach" label="Attach file" onPress={onAttach} disabled={busy} /> : null}
         {canThink && onThinkingChange ? (
@@ -41,7 +43,9 @@ export function Composer({ value, onChangeText, onSend, onStop, busy, disabled, 
             <Text variant="caption" color={thinking === 'auto' ? colors.mutedForeground : colors.accentForeground}>Thinking: {thinking}</Text>
           </Pressable>
         ) : null}
+        {onEnhance ? <IconButton icon={enhancing ? 'hourglass-outline' : 'color-wand-outline'} label="Enhance prompt" onPress={onEnhance} disabled={busy || enhancing || !value.trim()} /> : null}
         <View style={{ flex: 1 }} />
+        {onMic ? <IconButton icon={listening ? 'mic' : 'mic-outline'} label={listening ? 'Stop voice typing' : 'Voice typing'} onPress={onMic} disabled={busy} filled={listening} /> : null}
         {busy ? <IconButton icon="stop" label="Stop" onPress={onStop} filled /> : <IconButton icon="arrow-up" label="Send" onPress={onSend} disabled={!canSend} filled />}
       </View>
     </View>

@@ -2,7 +2,7 @@ import { File } from 'expo-file-system';
 import { randomUUID } from 'expo-crypto';
 import { env } from '@/config/env';
 import type {
-  BillingPlan, ConversationDetail, ImageGenerateBody, ImageGenerationResult, ImageModelsResponse, ProjectDetail, VideoCreateBody, VideoJob, VideoModelsResponse, ConversationSummary, Folder, LibraryAsset, Me, MediaAsset, ModelsResponse, Project, Subscription, ThinkingEffort, UserFeature, PresentationResult, PresentationDeck, StudioLanguage, GammaStatus, GammaResult, TestConfig, TestHistoryItem, TestPolicy, TestPaper, StudentPaper, TestAnswer, TestExport, QuestionKind, QuizDetail, WebsiteResponse, WebsiteProject, WebsiteBuildCheck,
+  BillingPlan, PaymentRecord, UsageSummary, ConversationDetail, ImageGenerateBody, ImageGenerationResult, ImageModelsResponse, ProjectDetail, VideoCreateBody, VideoJob, VideoModelsResponse, ConversationSummary, Folder, LibraryAsset, Me, MediaAsset, ModelsResponse, Project, Subscription, ThinkingEffort, UserFeature, PresentationResult, PresentationDeck, StudioLanguage, GammaStatus, GammaResult, TestConfig, TestHistoryItem, TestPolicy, TestPaper, StudentPaper, TestAnswer, TestExport, QuestionKind, QuizDetail, WebsiteResponse, WebsiteProject, WebsiteBuildCheck,
 } from '@/types/api';
 import { supabase } from '../supabase';
 import { ApiClient } from './client';
@@ -37,6 +37,7 @@ export const conversationsApi = {
 export const foldersApi = {
   list: () => api.get<{ folders: Folder[] }>('/api/chat-folders').then((r) => r.folders),
   create: (b: { name: string; color?: string }) => api.post<{ folder: Folder }>('/api/chat-folders', b).then((r) => r.folder),
+  update: (id: string, b: { name?: string; color?: string }) => api.patch<{ folder: Folder }>(`/api/chat-folders/${id}`, b).then((r) => r.folder),
   remove: (id: string) => api.delete<{ ok?: true }>(`/api/chat-folders/${id}`),
 };
 
@@ -77,6 +78,12 @@ export const libraryApi = {
 export const billingApi = {
   plans: () => api.get<{ plans: BillingPlan[] }>('/api/billing/plans').then((r) => r.plans),
   subscriptions: () => api.get<{ subscriptions: Subscription[] }>('/api/billing/subscription').then((r) => r.subscriptions),
+  payments: () => api.get<{ payments: PaymentRecord[] }>('/api/billing/payments').then((r) => r.payments),
+};
+
+/** `/api/usage` (added by docs/backend-patches/web-usage-api.patch): the website's Usage page as JSON. */
+export const usageApi = {
+  get: (days = 30) => api.get<UsageSummary>(`/api/usage?days=${days}`),
 };
 
 export const newRequestId = (): string => randomUUID();
@@ -146,4 +153,9 @@ export const websiteApi = {
   },
   verify: (requestId: string, project: WebsiteProject) =>
     api.post<{ buildCheck: WebsiteBuildCheck }>('/api/generate/website/verify', { requestId, project }, { timeoutMs: 360000, retries: 0 }),
+};
+
+/** `/api/prompt/enhance`: rewrites a prompt so the model can answer it more accurately (same language/script). */
+export const promptApi = {
+  enhance: (prompt: string) => api.post<{ prompt: string; model: string }>('/api/prompt/enhance', { prompt }).then((r) => r.prompt),
 };

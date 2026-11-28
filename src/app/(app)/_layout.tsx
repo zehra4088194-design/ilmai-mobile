@@ -8,6 +8,9 @@ export default function AppLayout() {
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="chat/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="plans" options={{ title: 'Plans & credits' }} />
+      <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+      <Stack.Screen name="usage" options={{ title: 'Usage' }} />
+      <Stack.Screen name="payments" options={{ title: 'Payment history' }} />
       <Stack.Screen name="studios" options={{ title: 'Studios & Education' }} />
       <Stack.Screen name="project/[id]" options={{ title: 'Project' }} />
       <Stack.Screen name="photo" options={{ title: 'Photo Studio' }} />

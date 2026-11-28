@@ -9,6 +9,8 @@ import { env } from '@/config/env';
 import { AuthProvider, useAuth } from '@/features/auth/AuthProvider';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
 import { EmptyState } from '@/components';
+import { AppearanceSync } from '@/features/settings/AppearanceSync';
+import { NotoNastaliqUrdu_400Regular, NotoNastaliqUrdu_700Bold } from '@expo-google-fonts/noto-nastaliq-urdu';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -19,6 +21,7 @@ function Gate() {
   return (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
+      {session ? <AppearanceSync userId={session.user.id} /> : null}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
         {/* Deep-link handlers must remain reachable before and after Supabase establishes a session. */}
         <Stack.Screen name="auth/callback" />
@@ -31,7 +34,7 @@ function Gate() {
 }
 
 export default function RootLayout() {
-  const [loaded] = useFonts({ PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold });
+  const [loaded] = useFonts({ PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, NotoNastaliqUrdu_400Regular, NotoNastaliqUrdu_700Bold });
   useEffect(() => { if (loaded) void SplashScreen.hideAsync(); }, [loaded]);
   if (!loaded) return null;
   return (
