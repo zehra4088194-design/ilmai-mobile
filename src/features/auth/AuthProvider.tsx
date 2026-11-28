@@ -56,7 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const userId = session?.user.id;
   useEffect(() => {
-    if (!userId) { setMe(null); return undefined; }
+    if (!userId) return undefined;
     let alive = true;
     meApi.get().then((profile) => { if (alive) setMe(profile); }).catch(() => { if (alive) setMe(null); });
     return () => { alive = false; };
