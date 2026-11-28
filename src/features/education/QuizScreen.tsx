@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { Button, Card, Chip, ErrorBanner, Screen, Text, TextField } from '@/components';
@@ -10,6 +11,8 @@ const LAST_QUIZ_KEY = 'ilmai-mobile-last-quiz';
 
 export function QuizScreen() {
   const { colors } = useTheme();
+  const params = useLocalSearchParams<{ quizId?: string | string[] }>();
+  const routeQuizId = Array.isArray(params.quizId) ? params.quizId[0] : params.quizId;
   const [topic, setTopic] = useState('');
   const [count, setCount] = useState(10);
   const [difficulty, setDifficulty] = useState<'easy'|'medium'|'hard'>('medium');
@@ -25,18 +28,19 @@ export function QuizScreen() {
 
   useEffect(() => {
     let active = true;
-    void SecureStore.getItemAsync(LAST_QUIZ_KEY).then(async (id) => {
+    void (async () => {
+      const id = routeQuizId || await SecureStore.getItemAsync(LAST_QUIZ_KEY);
       if (!id) return;
       const result = await quizApi.get(id);
-      if (active) {
-        setQuiz(result.quiz);
-        setAnswers(result.lastAttempt?.answers ?? result.quiz.questions.map(() => -1));
-        if (result.lastAttempt) setScore({ score: result.lastAttempt.score, total: result.lastAttempt.total });
-        setStartedAt(Date.now());
-      }
-    }).catch(() => undefined).finally(() => { if (active) setLoadingPrevious(false); });
+      if (!active) return;
+      setQuiz(result.quiz);
+      setAnswers(result.lastAttempt?.answers ?? result.quiz.questions.map(() => -1));
+      if (result.lastAttempt) setScore({ score: result.lastAttempt.score, total: result.lastAttempt.total });
+      setStartedAt(Date.now());
+      await SecureStore.setItemAsync(LAST_QUIZ_KEY, id);
+    })().catch(() => undefined).finally(() => { if (active) setLoadingPrevious(false); });
     return () => { active = false; };
-  }, []);
+  }, [routeQuizId]);
 
   const answered = useMemo(() => answers.filter((a) => a >= 0).length, [answers]);
 
