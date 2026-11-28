@@ -80,10 +80,10 @@ export class ApiClient {
    * POST that streams a plain-text response (the web `/api/chat` contract). `onText` receives decoded chunks.
    * Resolves with the response headers when the stream ends.
    */
-  async stream(path: string, body: unknown, handlers: { onText: (chunk: string) => void; onHeaders?: (h: Headers) => void; signal?: AbortSignal; idleTimeoutMs?: number }): Promise<Headers> {
+  async stream(path: string, body: unknown, handlers: { onText: (chunk: string) => void; onHeaders?: (h: Headers) => void; signal?: AbortSignal; idleTimeoutMs?: number; timeoutMs?: number }): Promise<Headers> {
     let refreshed = false;
     for (;;) {
-      const t = withTimeout(handlers.signal, 5 * 60 * 1000);
+      const t = withTimeout(handlers.signal, handlers.timeoutMs ?? 5 * 60 * 1000);
       try {
         const res = await (this.o.streamFetchImpl ?? streamFetch)(this.url(path), {
           method: 'POST', signal: t.signal,
