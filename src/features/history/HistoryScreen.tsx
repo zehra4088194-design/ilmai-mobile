@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { Button, Chip, EmptyState, ErrorBanner, IconButton, ListRow, Screen, Sheet, Text, TextField } from '@/components';
 import { useAsync } from '@/hooks/useAsync';
 import { conversationsApi, foldersApi, toMessage } from '@/services/api';
-import { FOLDER_COLORS, type ConversationSummary } from '@/types/api';
+import { FOLDER_COLORS, type ConversationSummary, type Folder } from '@/types/api';
 import { useTheme } from '@/theme/ThemeProvider';
 
 /** Conversation history: search, pinned-first, folders, rename / pin / move / delete. */
@@ -19,6 +19,7 @@ export function HistoryScreen() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
   const [newFolder, setNewFolder] = useState<string | null>(null);
+  const [folderEdit, setFolderEdit] = useState<{ folder: Folder; name: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const { reload: reloadConvs } = convs;
@@ -39,7 +40,7 @@ export function HistoryScreen() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           <Chip label="All" selected={folder === 'all'} onPress={() => setFolder('all')} />
           <Chip label="Pinned" selected={folder === 'pinned'} onPress={() => setFolder('pinned')} />
-          {(folders.data ?? []).map((f) => <Chip key={f.id} label={f.name} selected={folder === f.id} onPress={() => setFolder(f.id)} />)}
+          {(folders.data ?? []).map((f) => <Chip key={f.id} label={f.name} selected={folder === f.id} onPress={() => setFolder(f.id)} onLongPress={() => setFolderEdit({ folder: f, name: f.name })} />)}
           <Chip label="+ Folder" onPress={() => setNewFolder('')} />
         </ScrollView>
         {err || convs.error ? <ErrorBanner message={(err ?? convs.error)!} onRetry={reloadConvs} /> : null}
@@ -78,6 +79,20 @@ export function HistoryScreen() {
               onPress={() => { const c = active!; setMoving(false); setActive(null); void act(() => conversationsApi.patch(c.id, { folderId: f.id })); }} />
           ))}
         </ScrollView>
+      </Sheet>
+
+      <Sheet visible={folderEdit !== null} onClose={() => setFolderEdit(null)} title="Edit folder" height="52%">
+        <View style={{ padding: 16, gap: 12 }}>
+          <TextField value={folderEdit?.name ?? ''} onChangeText={(name) => setFolderEdit((f) => (f ? { ...f, name } : f))} maxLength={40} autoFocus />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+            {FOLDER_COLORS.map((c) => <Pressable key={c} accessibilityRole="button" accessibilityLabel={`Colour ${c}`} onPress={() => { const f = folderEdit!.folder; setFolderEdit(null); void foldersApi.update(f.id, { color: c }).then(reloadFolders).catch((e) => setErr(toMessage(e))); }} style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: c, borderWidth: folderEdit?.folder.color === c ? 3 : 0, borderColor: colors.foreground }} />)}
+          </View>
+          <Button title="Save name" fullWidth disabled={!folderEdit?.name.trim()} onPress={() => { const { folder: f, name } = folderEdit!; setFolderEdit(null); void foldersApi.update(f.id, { name: name.trim() }).then(reloadFolders).catch((e) => setErr(toMessage(e))); }} />
+          <Button title="Delete folder" variant="outline" fullWidth onPress={() => {
+            const f = folderEdit!.folder; setFolderEdit(null);
+            Alert.alert(`Delete "${f.name}"?`, 'Chats inside are kept; only the folder is removed.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => { if (folder === f.id) setFolder('all'); void foldersApi.remove(f.id).then(() => { void reloadFolders(); void reloadConvs(); }).catch((e) => setErr(toMessage(e))); } }]);
+          }} />
+        </View>
       </Sheet>
 
       <Sheet visible={newFolder !== null} onClose={() => setNewFolder(null)} title="New folder" height="34%">

@@ -6,7 +6,10 @@ import * as Clipboard from 'expo-clipboard';
 import { AssistantMessage, Composer, EmptyState, ErrorBanner, IconButton, Logo, ModelPicker, ProviderLogo, Screen, Text, UserBubble, type PendingAttachment } from '@/components';
 import { CompareTurn } from '@/features/compare/CompareTurn';
 import { useModels } from '@/hooks/useModels';
-import { mediaApi, toMessage, type PickedFile } from '@/services/api';
+import { mediaApi, promptApi, toMessage, type PickedFile } from '@/services/api';
+import { useDictation } from '@/features/voice/useDictation';
+import { useReadAloud } from '@/features/voice/useReadAloud';
+import { speechLanguage } from '@/utils/voice';
 import type { ThinkingEffort } from '@/types/api';
 import { cleanModelName } from '@/utils/provider';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -27,7 +30,14 @@ export function ChatScreen({ id }: { id?: string }) {
   const [attachOpen, setAttachOpen] = useState(false);
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [attachError, setAttachError] = useState<string | null>(null);
+  const [enhancing, setEnhancing] = useState(false);
   const list = useRef<FlatList<Turn>>(null);
+  const dictBase = useRef('');
+  const reader = useReadAloud();
+  const dictation = useDictation(
+    (transcript) => setText(`${dictBase.current}${dictBase.current && !/\s$/.test(dictBase.current) ? ' ' : ''}${transcript}`),
+    (message) => setAttachError(message),
+  );
 
   useEffect(() => { if (id) void chat.load(id); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (chat.turns.length) setTimeout(() => list.current?.scrollToEnd({ animated: true }), 80); }, [chat.turns.length, chat.busy]);
@@ -36,6 +46,15 @@ export function ChatScreen({ id }: { id?: string }) {
   const label = selectedModels.length > 1 ? `${selectedModels.length} models` : selectedModels[0] ? (selectedModels[0].id === 'auto' ? 'Ilm AI Auto' : cleanModelName(selectedModels[0].name)) : 'Choose model';
   const canThink = m.featureState('text_chat') === 'active';
   const fileState = m.featureState('file_upload');
+  const voiceState = m.featureState('voice_input');
+
+  const enhance = async () => {
+    const body = text.trim();
+    if (!body || enhancing) return;
+    setEnhancing(true); setAttachError(null);
+    try { setText(await promptApi.enhance(body)); } catch (e) { setAttachError(toMessage(e)); } finally { setEnhancing(false); }
+  };
+  const toggleMic = () => { dictBase.current = text; void dictation.toggle(speechLanguage(text)); };
 
   const send = (override?: string) => {
     const body = (override ?? text).trim();
@@ -92,6 +111,7 @@ export function ChatScreen({ id }: { id?: string }) {
             <View style={{ flexDirection: 'row', gap: 4 }}>
               <IconButton icon="copy-outline" label="Copy" size={18} onPress={() => void Clipboard.setStringAsync(a.content)} />
               <IconButton icon="share-outline" label="Share" size={18} onPress={() => void Share.share({ message: a.content })} />
+              <IconButton icon={reader.speakingKey === a.key ? 'stop-circle-outline' : 'volume-high-outline'} label={reader.speakingKey === a.key ? 'Stop reading' : 'Read aloud'} size={18} onPress={() => void reader.speak(a.key, a.content)} />
               {t.user && !chat.busy ? <IconButton icon="refresh" label="Regenerate" size={18} onPress={() => send(t.user!.content)} /> : null}
             </View>
           ) : null}
@@ -134,7 +154,8 @@ export function ChatScreen({ id }: { id?: string }) {
 
       <Composer value={text} onChangeText={setText} onSend={() => send()} onStop={chat.stop} busy={chat.busy} disabled={m.loading || !m.selected.length}
         attachments={attachments} onRemoveAttachment={(aid) => setAttachments((a) => a.filter((x) => x.id !== aid))}
-        onAttach={fileState === 'active' ? () => setAttachOpen(true) : undefined} canThink={canThink} thinking={thinking} onThinkingChange={setThinking} />
+        onAttach={fileState === 'active' ? () => setAttachOpen(true) : undefined} canThink={canThink} thinking={thinking} onThinkingChange={setThinking}
+        onEnhance={canThink ? () => void enhance() : undefined} enhancing={enhancing} onMic={voiceState === 'active' ? toggleMic : undefined} listening={dictation.listening} />
 
       <ModelPicker visible={pickerOpen} onClose={() => setPickerOpen(false)} models={m.models} selected={m.selected} onToggle={m.toggle} max={m.multi ? m.maxParallel : 1} />
       <Sheet visible={attachOpen} onClose={() => setAttachOpen(false)} title="Attach" height="38%">

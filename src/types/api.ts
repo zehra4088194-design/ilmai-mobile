@@ -124,3 +124,18 @@ export type QuizDetail = {
 export type WebsiteProject = { projectName: string; summary: string; files: { path: string; content: string }[]; nextSteps: string[] };
 export type WebsiteBuildCheck = { status: 'pending'|'passed'|'failed'|'unavailable'; phase: string; durationMs: number; summary: string; details?: string; repairAttempts?: number };
 export type WebsiteResponse = { project: WebsiteProject; model: string; creditsCharged: number; buildCheck: WebsiteBuildCheck; createdAt: string };
+
+export type PaymentRecord = {
+  id: string; provider: string; plan_id: string | null; amount: number | string; currency: string; status: string;
+  created_at: string; paid_at: string | null; payment_method: string | null; provider_reference: string | null;
+};
+export type UsageRow = {
+  id: string; kind: string; model: string | null; provider: string | null; tokens: number; costUsd: number; costPkr: number | null;
+  creditMultiplier: number; planCredits: number; walletCredits: number; credits: number; status: string; error: string | null; createdAt: string;
+};
+export type UsageSummary = {
+  days: number;
+  totals: { credits: number; costUsd: number; costPkr: number; tokens: number; hasPkrSnapshot: boolean };
+  balances: { plan: number; wallet: number; total: number; periodEnd: string | null; planId: string };
+  rows: UsageRow[];
+};

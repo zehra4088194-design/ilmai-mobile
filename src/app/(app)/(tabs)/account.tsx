@@ -1,14 +1,12 @@
 import { Alert, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Badge, Card, Chip, ListRow, Screen, Text, Button } from '@/components';
+import { Badge, Card, ListRow, Screen, Text, Button } from '@/components';
 import { useAuth } from '@/features/auth/AuthProvider';
-import { useTheme, type ThemePreference } from '@/theme/ThemeProvider';
-
-const THEMES: ThemePreference[] = ['system', 'light', 'dark'];
+import { useTheme } from '@/theme/ThemeProvider';
 
 export default function Account() {
-  const { colors, preference, setPreference } = useTheme();
+  const { colors } = useTheme();
   const { me, signOut } = useAuth();
   return (
     <Screen edges={['top']}>
@@ -24,11 +22,10 @@ export default function Account() {
         </Card>
         <View>
           <ListRow title="Plans & credits" leading={<Ionicons name="card-outline" size={22} color={colors.foreground} />} onPress={() => router.push('/plans')} />
+          <ListRow title="Usage" leading={<Ionicons name="stats-chart-outline" size={22} color={colors.foreground} />} onPress={() => router.push('/usage')} />
+          <ListRow title="Payment history" leading={<Ionicons name="receipt-outline" size={22} color={colors.foreground} />} onPress={() => router.push('/payments')} />
+          <ListRow title="Settings" leading={<Ionicons name="settings-outline" size={22} color={colors.foreground} />} onPress={() => router.push('/settings')} />
           <ListRow title="Studios & Education" leading={<Ionicons name="sparkles-outline" size={22} color={colors.foreground} />} onPress={() => router.push('/studios')} />
-        </View>
-        <View style={{ gap: 8 }}>
-          <Text variant="label" muted>Appearance</Text>
-          <View style={{ flexDirection: 'row', gap: 8 }}>{THEMES.map((t) => <Chip key={t} label={t[0].toUpperCase() + t.slice(1)} selected={preference === t} onPress={() => setPreference(t)} />)}</View>
         </View>
         <Button title="Sign out" variant="outline" fullWidth onPress={() => Alert.alert('Sign out?', undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: () => void signOut() }])} />
       </ScrollView>

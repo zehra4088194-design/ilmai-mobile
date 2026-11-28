@@ -62,3 +62,9 @@ Chat flow (matches web): `POST /api/conversations[/:id/messages]` → one `POST 
 - The mobile app restores encrypted Supabase sessions, refreshes tokens while foregrounded, signs in with email/password or Google, and handles email confirmation and password reset deep links.
 - Before native OAuth/email-link testing, add `ilmai://auth/callback` and `ilmai://auth/reset-password` to Supabase Auth > URL Configuration > Redirect URLs. Deploy the latest `ilmai.online` main branch before connecting to production APIs.
 - The app never bundles a Supabase service-role key, provider API key, AI Router secret, or storage credential.
+
+## Web parity update (branch `claude/web-parity`)
+Added: Settings (profile name, appearance synced to `profiles.preferences.appearance`, voice, legal links), Usage, Payment history, prompt enhance, read-aloud, voice typing, Urdu Nastaliq font, six loader styles, folder rename/recolour/delete, `.gitignore`/`.env.example`.
+Backend: apply `docs/backend-patches/web-usage-api.patch` to the web repo (`git am`) and deploy before using the Usage screen.
+Needs a native rebuild (new modules: expo-speech, expo-speech-recognition; RECORD_AUDIO is now allowed in app.json).
+Not built: admin panel, KaTeX math rendering, in-app checkout, native Turnstile CAPTCHA, push notifications, realtime voice-call mode.

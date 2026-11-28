@@ -1,0 +1,108 @@
+From b5d9552eb8ddb8d2aac55d21ece591a88a619ad3 Mon Sep 17 00:00:00 2001
+From: Claude <claude@anthropic.local>
+Date: Sat, 28 Nov 2026 20:17:11 +0000
+Subject: [PATCH] Add /api/usage JSON endpoint for the mobile app
+
+---
+ src/app/api/usage/route.ts  | 26 ++++++++++++++++++++++++++
+ src/lib/usage-summary.ts    | 29 +++++++++++++++++++++++++++++
+ tests/usage-summary.test.ts | 18 ++++++++++++++++++
+ 3 files changed, 73 insertions(+)
+ create mode 100644 src/app/api/usage/route.ts
+ create mode 100644 src/lib/usage-summary.ts
+ create mode 100644 tests/usage-summary.test.ts
+
+diff --git a/src/app/api/usage/route.ts b/src/app/api/usage/route.ts
+new file mode 100644
+index 0000000..8ccbafa
+--- /dev/null
++++ b/src/app/api/usage/route.ts
+@@ -0,0 +1,26 @@
++import type { NextRequest } from 'next/server';
++import { z } from 'zod';
++import { handle, json } from '@/lib/http';
++import { requireUserApi } from '@/lib/auth';
++import { adminClient } from '@/lib/supabase/admin';
++import { summarizeUsage, type Balances, type UsageRow } from '@/lib/usage-summary';
++
++export const dynamic = 'force-dynamic';
++const Query = z.object({ days: z.coerce.number().int().min(1).max(90).default(30), limit: z.coerce.number().int().min(1).max(200).default(100) });
++
++/** The signed-in user's own usage + credit balances (JSON twin of the /usage page, used by the mobile app). */
++export const GET = handle(async (req: NextRequest) => {
++  const { profile } = await requireUserApi();
++  const { days, limit } = Query.parse(Object.fromEntries(req.nextUrl.searchParams));
++  const since = new Date(Date.now() - days * 86_400_000).toISOString();
++  const db = adminClient();
++  const [{ data, error }, { data: balances, error: balanceError }] = await Promise.all([
++    db.from('usage_events')
++      .select('id,kind,model,provider,prompt_tokens,completion_tokens,cost_usd,cost_pkr,credits_used,plan_credits_used,wallet_credits_used,credit_multiplier,status,error,created_at')
++      .eq('user_id', profile.id).gte('created_at', since).order('created_at', { ascending: false }).limit(limit),
++    db.rpc('get_credit_balances', { p_user: profile.id }),
++  ]);
++  if (error) throw error;
++  if (balanceError) throw balanceError;
++  return json({ days, ...summarizeUsage((data ?? []) as UsageRow[], balances as Balances, profile.plan) }, { headers: { 'Cache-Control': 'private, no-store' } });
++});
+diff --git a/src/lib/usage-summary.ts b/src/lib/usage-summary.ts
+new file mode 100644
+index 0000000..489c7cd
+--- /dev/null
++++ b/src/lib/usage-summary.ts
+@@ -0,0 +1,29 @@
++export type UsageRow = {
++  id: string; kind: string; model: string | null; provider: string | null;
++  prompt_tokens: number | null; completion_tokens: number | null; cost_usd: number | null; cost_pkr: number | null;
++  credits_used: number | null; plan_credits_used: number | null; wallet_credits_used: number | null;
++  credit_multiplier: number | null; status: string; error: string | null; created_at: string;
++};
++export type Balances = { planBalance?: number | null; planReserved?: number | null; walletBalance?: number | null; walletReserved?: number | null; periodEnd?: string | null; planId?: string | null } | null;
++
++const n = (v: unknown) => Number(v ?? 0) || 0;
++
++/** Same maths as the /usage page, shared so the mobile app shows identical totals. */
++export function summarizeUsage(rows: UsageRow[], balances: Balances, fallbackPlan: string) {
++  const totals = rows.reduce((s, r) => ({
++    credits: s.credits + n(r.credits_used), costUsd: s.costUsd + n(r.cost_usd), costPkr: s.costPkr + n(r.cost_pkr),
++    tokens: s.tokens + n(r.prompt_tokens) + n(r.completion_tokens),
++  }), { credits: 0, costUsd: 0, costPkr: 0, tokens: 0 });
++  const plan = Math.max(0, n(balances?.planBalance) - n(balances?.planReserved));
++  const wallet = Math.max(0, n(balances?.walletBalance) - n(balances?.walletReserved));
++  return {
++    totals: { ...totals, hasPkrSnapshot: rows.some((r) => r.cost_pkr !== null) },
++    balances: { plan, wallet, total: plan + wallet, periodEnd: balances?.periodEnd ?? null, planId: balances?.planId ?? fallbackPlan },
++    rows: rows.map((r) => ({
++      id: r.id, kind: r.kind, model: r.model, provider: r.provider, tokens: n(r.prompt_tokens) + n(r.completion_tokens),
++      costUsd: n(r.cost_usd), costPkr: r.cost_pkr === null ? null : n(r.cost_pkr), creditMultiplier: n(r.credit_multiplier) || 1,
++      planCredits: n(r.plan_credits_used), walletCredits: n(r.wallet_credits_used), credits: n(r.credits_used),
++      status: r.status, error: r.error, createdAt: r.created_at,
++    })),
++  };
++}
+diff --git a/tests/usage-summary.test.ts b/tests/usage-summary.test.ts
+new file mode 100644
+index 0000000..af39d5d
+--- /dev/null
++++ b/tests/usage-summary.test.ts
+@@ -0,0 +1,18 @@
++import { describe, expect, it } from 'vitest';
++import { summarizeUsage, type UsageRow } from '@/lib/usage-summary';
++
++const row = (o: Partial<UsageRow>): UsageRow => ({ id: 'a', kind: 'chat', model: 'm', provider: 'p', prompt_tokens: 10, completion_tokens: 5, cost_usd: 0.01, cost_pkr: null, credits_used: 3, plan_credits_used: 2, wallet_credits_used: 1, credit_multiplier: 1.5, status: 'ok', error: null, created_at: '2026-11-01T00:00:00Z', ...o });
++
++describe('summarizeUsage', () => {
++  it('totals rows and splits plan/wallet balances net of reservations', () => {
++    const s = summarizeUsage([row({}), row({ id: 'b', cost_pkr: 2.5, credits_used: 4 })], { planBalance: 100, planReserved: 10, walletBalance: 5, walletReserved: 9, planId: 'pro' }, 'free');
++    expect(s.totals).toMatchObject({ credits: 7, tokens: 30, hasPkrSnapshot: true });
++    expect(s.balances).toMatchObject({ plan: 90, wallet: 0, total: 90, planId: 'pro' });
++    expect(s.rows[0]).toMatchObject({ tokens: 15, costPkr: null, creditMultiplier: 1.5 });
++  });
++  it('handles no data', () => {
++    const s = summarizeUsage([], null, 'free');
++    expect(s.totals.credits).toBe(0);
++    expect(s.balances).toMatchObject({ total: 0, planId: 'free', periodEnd: null });
++  });
++});
+-- 
+2.43.0
+
