@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { router } from 'expo-router';
 import { FlatList, Pressable, Share, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
@@ -63,6 +64,21 @@ export function ChatScreen({ id }: { id?: string }) {
   const renderTurn = ({ item: t }: { item: Turn }) => (
     <View style={{ gap: 10, marginBottom: 22 }}>
       {t.user ? <UserBubble text={t.user.content} attachmentNames={(t.user.attachments ?? []).map((a) => a.name ?? 'file')} /> : null}
+      {t.quiz ? (
+        <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 18, backgroundColor: colors.card, padding: 14, gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Ionicons name="help-circle-outline" size={22} color={colors.primary} />
+            <Text variant="label" style={{ flex: 1 }}>Quiz · {t.quiz.content}</Text>
+          </View>
+          <Pressable onPress={() => {
+            const quizId = t.quiz?.meta?.quiz_id;
+            if (typeof quizId === 'string') router.push((`/education/quiz?quizId=${encodeURIComponent(quizId)}`) as never);
+          }} style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: colors.accent }}>
+            <Text variant="label" color={colors.primary}>Open quiz</Text>
+            <Ionicons name="arrow-forward" size={16} color={colors.primary} />
+          </Pressable>
+        </View>
+      ) : null}
       {t.answers.length > 1 ? (
         <CompareTurn turn={t} models={m.models} onSummarize={chat.summarize} onAskNext={() => setText('')} />
       ) : t.answers.map((a) => (
