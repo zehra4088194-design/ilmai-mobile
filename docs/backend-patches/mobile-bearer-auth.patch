@@ -1,0 +1,6 @@
+This patch has been applied to `zehra4088194-design/ilmai.online` main in commits:
+
+- `bc31eebcd71e15c54becb65fe94719aee1734c4f` — forward native Bearer JWTs from `src/lib/supabase/server.ts`.
+- `9213958c781c047419d93b1854c4f3a7361bf729` — verify the token in `src/lib/auth.ts` while preserving cookie auth for the web app.
+
+No Supabase schema migration is required. Deploy the latest `ilmai.online` main branch before testing the native app.

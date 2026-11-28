@@ -1,3 +1,62 @@
-# Ilm AI Mobile
+# Ilm AI — native Android app (Expo / React Native)
 
-Temporary bootstrap commit; the full native Expo project is materialized from the seed archive immediately after upload.
+Native client for the existing Ilm AI product (`zehra4088194-design/ilmai.online`). It reuses the same Supabase project and `/api/*` backend; it is **not** a WebView/TWA/Capacitor/PWA wrapper.
+
+> **Read first:** `docs/EXISTING_APP_AUDIT.md` (what the backend actually does) and `docs/HANDOFF.md` (status, conventions, next tasks).
+
+## Production API and authentication
+The mobile app sends its Supabase access token as `Authorization: Bearer <token>`. The `ilmai.online` main branch now verifies this token with Supabase Auth while retaining the existing cookie session for the website. Deploy that backend change before testing native chat, comparison, history or uploads. See the audit §5 for OAuth redirect and CAPTCHA caveats.
+
+## Stack
+Expo SDK 58 · React Native · TypeScript (strict) · Expo Router · `@supabase/supabase-js` · `expo-secure-store` (chunked adapter) · `expo/fetch` streaming · expo-image-picker / document-picker / file-system / sharing / clipboard.
+
+## Setup
+```bash
+cp .env.example .env      # production values are already prefilled
+npm ci
+npx expo start --android  # use a development build for native OAuth and SecureStore
+```
+### Environment variables (public only)
+| Name | Meaning |
+|---|---|
+| `EXPO_PUBLIC_API_BASE_URL` | Deployed web app origin serving `/api/*` (no trailing slash) |
+| `EXPO_PUBLIC_SUPABASE_URL` | Same Supabase project as the website |
+| `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase **publishable** key |
+| `EXPO_PUBLIC_SITE_URL` | Optional; website origin for "open on web" links |
+
+Never add service-role, Cloudflare, provider or Backblaze secrets — none are needed on the client.
+
+## Builds (EAS)
+```bash
+npm i -g eas-cli && eas login
+eas build:configure                                   # first time only (links the project)
+eas build --profile development --platform android    # dev client (APK)
+eas build --profile preview     --platform android    # installable test APK
+eas build --profile production  --platform android    # Play Store AAB
+eas submit --profile production --platform android    # upload to Play (internal track, draft)
+```
+The development, preview and production EAS profiles already include the public production API/Supabase values. Override them only when building against staging. Android package: `online.ilmai.app`.
+
+## Continuous integration
+
+Every push to `main` and every pull request runs the GitHub Actions workflow in `.github/workflows/ci.yml`: dependency install, TypeScript typecheck, lint, Jest tests, and an Android bundle export.
+
+## Quality gates
+```bash
+npm run typecheck   # tsc --noEmit
+npm test            # jest-expo (16 tests: API client, secure storage, grouping, utils)
+npm run lint        # expo lint
+npx expo export --platform android   # verifies the JS bundle compiles
+```
+
+
+## Production connection
+
+The app is preconfigured for the production `ilmai.online` API and its existing Supabase project. Public values can be overridden with `.env` for staging. Never place a service-role key or provider credentials in Expo variables.
+
+For native Google OAuth, email confirmation and password recovery, add these exact redirects in Supabase Dashboard → Authentication → URL Configuration → Redirect URLs:
+
+- `ilmai://auth/callback`
+- `ilmai://auth/reset-password`
+
+The `ilmai.online` API must be deployed from the latest `main` branch because the mobile client authenticates API requests using the Supabase access token in an Authorization Bearer header.

@@ -1,0 +1,17 @@
+import { Stack } from 'expo-router';
+import { useTheme } from '@/theme/ThemeProvider';
+
+export default function AppLayout() {
+  const { colors } = useTheme();
+  return (
+    <Stack screenOptions={{ headerStyle: { backgroundColor: colors.background }, headerTintColor: colors.foreground, headerShadowVisible: false, contentStyle: { backgroundColor: colors.background } }}>
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="chat/[id]" options={{ headerShown: false }} />
+      <Stack.Screen name="plans" options={{ title: 'Plans & credits' }} />
+      <Stack.Screen name="studios" options={{ title: 'Studios & Education' }} />
+      <Stack.Screen name="project/[id]" options={{ title: 'Project' }} />
+      <Stack.Screen name="photo" options={{ title: 'Photo Studio' }} />
+      <Stack.Screen name="video" options={{ title: 'Video Studio' }} />
+    </Stack>
+  );
+}

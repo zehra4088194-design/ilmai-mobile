@@ -1,0 +1,34 @@
+ILM AI MOBILE — ADD THIS SOURCE TO GITHUB
+
+IMPORTANT: The files in this ZIP are already arranged for the ROOT of the repository.
+Do not upload the ZIP itself, and do not put the files inside an extra nested folder.
+
+OPTION A — GitHub Desktop (recommended)
+1. Install GitHub Desktop and sign in to the GitHub account that has write access.
+2. Clone: zehra4088194-design/ilmai-mobile.
+   (The repository name ends with a literal period.)
+3. Extract this ZIP on your PC.
+4. Copy ALL extracted items, including hidden items such as .github and .gitignore,
+   into the cloned repository folder. Merge folders and replace files when prompted.
+5. In GitHub Desktop, review the changes, commit them to main, then click Push origin.
+
+OPTION B — Included PowerShell helper
+1. Extract this ZIP to a normal folder.
+2. Make sure Git for Windows is installed and you are signed in to GitHub through Git.
+3. Open PowerShell in the extracted folder and run:
+   Set-ExecutionPolicy -Scope Process Bypass
+   .\PUSH_TO_GITHUB.ps1
+4. The helper clones the target repository, copies the source into its root,
+   commits the changes, and pushes to main. It does not include node_modules or secrets.
+
+AFTER PUSH
+- Open the repository's Actions tab and check the CI workflow.
+- The workflow checks TypeScript, lint, tests, and Android Expo export.
+- This ZIP is source code, not a prebuilt APK/AAB.
+- Backend Bearer-auth changes also need to be deployed on ilmai.online before
+  testing the native app against the live API.
+
+SECURITY
+- Do not add Supabase service-role keys, provider API keys, or other server secrets
+  to the mobile app or EXPO_PUBLIC_ variables.
+- .env.example contains public client configuration only.
