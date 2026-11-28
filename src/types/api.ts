@@ -70,3 +70,57 @@ export type VideoCreateBody = { requestId: string; prompt: string; model?: strin
 
 export type ProjectAsset = LibraryAsset & { addedAt: string };
 export type ProjectDetail = { project: Omit<Project, 'assetCount'>; assets: ProjectAsset[] };
+
+/** ---- Native education tools (schemas matched to ilmai.online API routes) ---- */
+export type StudioLanguage = 'English' | 'Urdu' | 'Roman Urdu';
+export type PresentationSlide = {
+  type: 'title' | 'bullets' | 'two_column' | 'quote' | 'closing';
+  title: string; bullets: string[]; left: string[]; right: string[]; quote: string; notes: string;
+};
+export type PresentationDeck = { title: string; slides: PresentationSlide[] };
+export type PresentationResult = { deck: PresentationDeck; model: string; provider?: string; creditsCharged: number; language: StudioLanguage; generatedAt: string };
+export type GammaTheme = { id: string; name: string };
+export type GammaStatus = { configured: boolean; themes: GammaTheme[] };
+export type GammaResult = {
+  gammaUrl: string; exportUrl?: string | null; exportAs?: 'pptx' | 'pdf' | null;
+  gammaCreditsDeducted?: number | null; gammaCreditsRemaining?: number | null;
+  creditsCharged: number; slideCount?: number | null;
+};
+
+export type QuestionKind = 'mcq' | 'short' | 'long';
+export type TestConfig = {
+  topic: string; prompt: string; sourceIds: string[]; title: string; subject: string; grade: string;
+  language: StudioLanguage; difficulty: 'easy' | 'medium' | 'hard' | 'mixed';
+  mcq: number; short: number; long: number; duration: number;
+  marks: { mcq: number; short: number; long: number };
+  negativeMarking: number; instructions: string; supplementSources: boolean;
+  includeAnswerKey: boolean; includeExplanations: boolean; includeMarking: boolean; questionOrder: 'grouped' | 'mixed';
+};
+export type TestQuestion = { id: string; revision: number; type: QuestionKind; question: string; options: string[]; marks: number; sourceReference: string };
+export type TestAnswer = {
+  questionId: string; revision: number; correctOption: number | null; modelAnswer: string; explanation: string;
+  markingScheme: { point: string; marks: number }[]; sourceConfidence: 'supported' | 'uncertain';
+};
+export type StudentPaper = {
+  id: string; version: number; config: TestConfig; questions: TestQuestion[];
+  totalMarks: number; counts: Record<QuestionKind, number>;
+};
+export type TestPaper = StudentPaper & { title: string; status: string; warnings: string[]; createdAt: string; updatedAt: string };
+export type TestPolicy = {
+  generation_cost: number; regeneration_cost: number; max_questions: number; max_sources: number; max_source_mb: number;
+  daily_limit: number; monthly_limit: number; pdf_export: boolean; default_model?: string;
+};
+export type TestHistoryItem = {
+  id: string; title: string; status: string; version: number; counts: Record<QuestionKind, number>;
+  total_marks: number; created_at: string; updated_at: string;
+};
+export type TestExport = { id: string; documentType: 'question_paper' | 'answer_key' | 'teacher_copy'; version: number; status: string; createdAt: string; downloadUrl: string | null };
+
+export type QuizQuestion = { type: 'mcq' | 'tf'; question: string; options: string[]; answer: number; explanation: string };
+export type QuizDetail = {
+  quiz: { id: string; topic: string; config: { count: number; difficulty: 'easy'|'medium'|'hard'; kind: 'mcq'|'tf'|'mixed'; language: string }; questions: QuizQuestion[]; created_at: string };
+  lastAttempt: { answers: number[]; score: number; total: number; created_at: string } | null;
+};
+export type WebsiteProject = { projectName: string; summary: string; files: { path: string; content: string }[]; nextSteps: string[] };
+export type WebsiteBuildCheck = { status: 'pending'|'passed'|'failed'|'unavailable'; phase: string; durationMs: number; summary: string; details?: string; repairAttempts?: number };
+export type WebsiteResponse = { project: WebsiteProject; model: string; creditsCharged: number; buildCheck: WebsiteBuildCheck; createdAt: string };
