@@ -20,28 +20,40 @@ src/hooks/ utils/ types/ useModels, useAsync · history.groupMessages, provider 
 Chat flow (matches web): `POST /api/conversations[/:id/messages]` → one `POST /api/chat` stream per selected model (plain-text chunks, headers `x-ilm-model`) → reload conversation for persisted ids → optional `/api/suggest`. Compare = >1 selected model (`multi: true`), grouped by `meta.turn`; summaries via `/api/compare/summary`.
 
 ## Status
-**Implemented (against real endpoints, untested on a device/emulator here — no Android runtime in the build sandbox):**
-email/password sign-in and sign-up / Google OAuth / email confirmation and password-reset deep links / secure session restore / sign out · Auto + individual model picker with plan locks and search/filters · streaming chat · thinking effort · attachments (camera, photos, documents; 3-step upload) · copy / share / "regenerate" (re-sends the prompt as a new turn) · follow-up suggestions · multi-model compare (swipe cards portrait, columns landscape), select all/clear, summary of all/selected · history with search, pin, rename, delete, folders · library list/open/share · projects list/create + detail (add/remove files from Library, rename, archive, delete) · **Photo Studio** (model list, only the options each model supports, reference images, same-`requestId` retry) · **Video Studio** (model list, duration/aspect/resolution/audio/first frame, async job + 5 s polling, past jobs) · account, credits, theme, plans (read-only).
 
-**Verification in this handoff:** this review environment could not complete `npm ci` because the npm registry DNS request failed (`EAI_AGAIN`). Consequently, TypeScript, lint, Jest and Android export have **not been independently verified in this pass**. A GitHub Actions workflow now runs those checks on every push/PR. Device/emulator testing and EAS APK/AAB builds have not been performed.
+**Implemented against the real `ilmai.online` API** (GitHub Actions validation and Android device testing are still being completed):
+- Authentication: email/password, Google OAuth, email confirmation/password-reset deep links, encrypted session restore, sign-out.
+- Chat: streamed answers, Ilm AI Auto + individual models, plan-aware picker, thinking effort, attachment upload, follow-up suggestions, comparison, and summary of all/selected responses.
+- User content: history, pin/rename/delete, folders, Library, Projects, account, credits and theme.
+- Photo Studio and Video Studio: native model lists, supported generation options, async video jobs and polling.
+- **Presentation Builder (native):** Ilm AI Auto and available Claude/Anthropic model selection, English/Urdu/Roman Urdu, Gamma generation/polling when configured, slide editing, PPTX export and PDF export when the backend renderer is configured.
+- **Test Studio (native):** question-paper generation from topics/instructions or uploaded source files, saved-paper history, question editing, answer-key review/editing, full/category/single-question regeneration, and question-paper/answer-key/teacher-copy PDF export.
+- **Website Builder (native):** supported code-model selection, structured website brief, multi-page/features options, SSE generation, source-file listing, native ZIP packaging/sharing and separate backend build verification.
+- **Quiz Studio (native):** generate MCQ/true-false/mixed quizzes, answer them, submit to the API for server-side scoring, see explanations and restore the most recent quiz/attempt.
+- Binary file sharing utilities and a GitHub Actions workflow for TypeScript, lint, unit tests and Android export.
 
-## Pending / needs decisions (do not fake)
-1. **CAPTCHA**: if Supabase Auth CAPTCHA is enabled, native email sign-in/sign-up needs a native challenge token; the app does not yet implement a native Turnstile widget. Check the Supabase Auth CAPTCHA setting before enabling account creation.
-2. **Native redirect allow-list**: add `ilmai://auth/callback` and `ilmai://auth/reset-password` in Supabase Auth > URL Configuration > Redirect URLs to test Google OAuth, email confirmation and password reset.
-3. **Backend deployment**: deploy the two backward-compatible Bearer-auth commits on `ilmai.online` before testing mobile APIs.
-4. **Payments**: read-only; checkout opens the website. Play Billing policy is a business decision.
-5. **Presentation Builder, Test Studio, Website builder, quiz cards**: APIs exist; native screens not built (`studios.tsx` links Education tools to the web and honours feature flags). Photo/Video Studio are native but **untested against the live backend**; their per-credit prices are not exposed by the API so only an estimate (video: credits/second x duration) is shown.
-6. **Message edit** — no backend endpoint. **Voice input**, **web search toggle** — not built. **KaTeX math** in answers is shown as raw text (needs a native math renderer). **Push notifications** — not added (no permission requested).
-7. Folder rename/colour edit, archived chats, "Education" hub, onboarding screens, Urdu font (Noto Nastaliq) — not built.
-8. Tablet/iOS: code is platform-neutral; only Android was configured/tested conceptually.
+**Validation status:** Source is on `main`. GitHub Actions is now running the first full checks; the first run caught template-string escaping errors in the new screens, which have been corrected in later commits. Do not treat the native tools as device-tested until a green workflow and Android smoke test are recorded. No APK/AAB has been built or published in this pass.
 
-## Suggested next tasks (in order)
-1. Apply the backend patch on a staging deploy, point `.env` at it, run on an emulator, fix runtime issues.
-2. Resolve CAPTCHA + Google OAuth + deep links.
-3. Detox/Maestro smoke test: sign-in → chat → compare → summary.
-4. Presentation Builder / Test Studio screens.
-5. Math rendering, onboarding, Urdu font, push notifications for finished video jobs.
+## Pending / external setup (do not fake)
+1. **Backend deployment:** deploy the latest `ilmai.online` Bearer-auth changes to production before exercising native API calls. Website browser cookie behaviour remains unchanged by the backend patch.
+2. **Supabase redirects:** add `ilmai://auth/callback` and `ilmai://auth/reset-password` in Supabase Auth → URL Configuration → Redirect URLs before testing Google OAuth, email confirmation or password reset in the installed app.
+3. **CAPTCHA:** if Supabase Auth CAPTCHA is enabled, native email sign-in/sign-up needs a native challenge-token flow. The app does not include a native Turnstile widget; confirm the Supabase CAPTCHA setting before enabling public sign-up.
+4. **Presentation PDF:** requires `PDF_RENDERER_URL` and `PDF_RENDERER_SECRET` on the backend. PPTX export does not depend on that PDF renderer. Gamma also needs its backend-side Gamma API credentials and available Gamma plan quota.
+5. **Test Studio PDF:** requires the backend PDF renderer and configured storage; export endpoints report their real configuration errors.
+6. **Website verification:** source ZIP generation is separate from production build verification. The verification service (E2B sandbox) may report unavailable; the generated website files can still be shared when the API returns them.
+7. **Payments:** account and plan state are read-only; checkout opens the website. Google Play Billing / policy treatment of digital goods is a product/legal decision and is not simulated.
+8. **Message editing:** there is no message-edit endpoint. Native voice dictation is not implemented; the browser's Web Speech API is not a native Android API.
+9. **Web search:** the backend currently exposes a `web_search` feature flag but its chat API has no native request field/contract to invoke search. The mobile app does not show a fake no-op switch.
+10. **Math rendering:** full KaTeX/LaTeX rendering is not yet implemented natively; the existing chat renderer does not claim to have browser KaTeX parity.
+11. **Push notifications:** not configured; no notification permission is requested.
+12. Folder rename/colour editing, archived-chat view, onboarding screens and Noto Nastaliq Urdu font remain future UX work.
 
+## Suggested next tasks
+1. Wait for a green GitHub Actions run and fix any remaining compile/lint/test/export errors.
+2. Deploy the latest backend auth patch, configure Supabase redirects/CAPTCHA, and run a real Android development/preview build.
+3. Run an Android smoke test: sign in → Auto/Claude chat → compare/summary → photo/video → presentation → test → website ZIP → quiz → Library/history.
+4. Configure required backend services (Gamma, PDF renderer, website sandbox) and test their success/error paths with real account entitlements.
+5. Decide on Play Billing, native voice input and native web-search API before implementing those features.
 
 ## Production connection completed
 
