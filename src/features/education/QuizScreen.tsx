@@ -21,7 +21,7 @@ export function QuizScreen() {
   const [quiz, setQuiz] = useState<QuizDetail['quiz'] | null>(null);
   const [answers, setAnswers] = useState<number[]>([]);
   const [score, setScore] = useState<{ score: number; total: number } | null>(null);
-  const [startedAt, setStartedAt] = useState<number>(Date.now());
+  const [startedAt, setStartedAt] = useState<number>(0);
   const [busy, setBusy] = useState(false);
   const [loadingPrevious, setLoadingPrevious] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -108,7 +108,7 @@ export function QuizScreen() {
             <View style={{ gap: 8 }}><Text variant="label">Question type</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{(['mcq','tf','mixed'] as const).map((v) => <Chip key={v} label={v === 'tf' ? 'True / False' : v.toUpperCase()} selected={kind === v} onPress={() => setKind(v)} />)}</View></View>
             <View style={{ gap: 8 }}><Text variant="label">Language</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{['English','Urdu','Roman Urdu'].map((v) => <Chip key={v} label={v} selected={language === v} onPress={() => setLanguage(v)} />)}</View></View>
             <Button title={busy ? 'Writing questions…' : 'Generate quiz'} loading={busy} disabled={busy || topic.trim().length < 3} fullWidth onPress={() => void generate()} />
-            <Text variant="caption" muted>Quiz generation uses the backend's free-model route and does not charge Ilm AI credits.</Text>
+            <Text variant="caption" muted>Quiz generation uses the backend&apos;s free-model route and does not charge Ilm AI credits.</Text>
           </Card>
           {loadingPrevious ? <ActivityIndicator color={colors.primary} /> : null}
           {!loadingPrevious && !quiz ? <Text variant="caption" muted>Only your latest quiz is restored automatically. Other quizzes remain available from their saved chat messages.</Text> : null}
