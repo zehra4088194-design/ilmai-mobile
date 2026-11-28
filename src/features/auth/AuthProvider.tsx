@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AppState, type AppStateStatus } from 'react-native';
+import { AppState } from 'react-native';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import type { Session } from '@supabase/supabase-js';
@@ -45,7 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (alive) { setSession(null); setLoading(false); }
     });
 
-    const syncRefresh = (state: AppStateStatus | null) => {
+    const syncRefresh = (state: string | null | undefined) => {
       if (state === 'active') supabase.auth.startAutoRefresh();
       else supabase.auth.stopAutoRefresh();
     };
