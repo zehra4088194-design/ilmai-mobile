@@ -34,9 +34,6 @@ jobs:
         with:
           node-version: 22.13.1
 
-      - name: Generate a fresh lockfile from pinned Expo-compatible ranges
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-
       - name: Commit the complete app source
         shell: bash
         run: |
