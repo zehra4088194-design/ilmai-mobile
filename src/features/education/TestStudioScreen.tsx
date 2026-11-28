@@ -123,7 +123,7 @@ export function TestStudioScreen() {
     setExportBusy(true); setError(null);
     try {
       const result = await testStudioApi.createExport(paper.id, documentType);
-      await shareRemoteFile(result.downloadUrl, \`\${paper.title}-\${documentType}.pdf\`, 'application/pdf');
+      await shareRemoteFile(result.downloadUrl, `${paper.title}-${documentType}.pdf`, 'application/pdf');
       const next = await testStudioApi.exports(paper.id); setExports(next.exports);
     } catch (e) { setError(toMessage(e)); }
     finally { setExportBusy(false); }
@@ -158,8 +158,8 @@ export function TestStudioScreen() {
             </View>
             <TextField label="Paper title" value={config.title || paper.title} onChangeText={(title) => { setConfig((c) => ({ ...c, title })); setPaper((p) => p ? { ...p, title } : p); }} />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {kinds.map((k) => <Chip key={k} label={\`\${k.toUpperCase()} \${paper.counts[k]}\`} />)}
-              <Chip label={\`\${paper.totalMarks} marks\`} />
+              {kinds.map((k) => <Chip key={k} label={`${k.toUpperCase()} ${paper.counts[k]}`} />)}
+              <Chip label={`${paper.totalMarks} marks`} />
             </View>
             {paper.warnings?.length ? paper.warnings.map((w, i) => <Text key={i} variant="caption" color={colors.warning}>{w}</Text>) : null}
           </Card>
@@ -167,7 +167,7 @@ export function TestStudioScreen() {
             const answer = answers.find((a) => a.questionId === q.id) ?? answerFor(q);
             return <Card key={q.id} style={{ gap: 9 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text variant="label" color={colors.primary}>{\`\${i + 1}. \${q.type.toUpperCase()} · \${q.marks} marks\`}</Text>
+                <Text variant="label" color={colors.primary}>{`${i + 1}. ${q.type.toUpperCase()} · ${q.marks} marks`}</Text>
                 {q.type !== 'mcq' ? null : <Text variant="caption" color={colors.primary} onPress={() => updateQuestion(q.id, { options: [...q.options] })}>Edit options</Text>}
               </View>
               <TextField label="Question" value={q.question} onChangeText={(question) => updateQuestion(q.id, { question })} multiline />
@@ -176,7 +176,7 @@ export function TestStudioScreen() {
                 <Text variant="label">Answer key</Text>
                 {q.type === 'mcq' ? <>
                   <Text variant="caption" muted>Select the correct option</Text>
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{q.options.map((option, index) => <Chip key={index} label={\`\${String.fromCharCode(65 + index)} · \${option}\`} selected={answer.correctOption === index} onPress={() => updateAnswer(q.id, { correctOption: index })} />)}</View>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{q.options.map((option, index) => <Chip key={index} label={`${String.fromCharCode(65 + index)} · ${option}`} selected={answer.correctOption === index} onPress={() => updateAnswer(q.id, { correctOption: index })} />)}</View>
                 </> : <TextField label="Model answer" value={answer.modelAnswer} onChangeText={(modelAnswer) => updateAnswer(q.id, { modelAnswer })} multiline />}
                 <TextField label="Explanation" value={answer.explanation} onChangeText={(explanation) => updateAnswer(q.id, { explanation })} multiline />
                 <Text variant="caption" muted>Source confidence: {answer.sourceConfidence}</Text>
@@ -188,7 +188,7 @@ export function TestStudioScreen() {
           <Card style={{ gap: 10 }}>
             <Text variant="heading">Regenerate questions</Text>
             <Button title="Regenerate complete paper" variant="outline" fullWidth disabled={busy} onPress={() => Alert.alert('Regenerate complete paper?', 'This replaces the generated questions while keeping the test record.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Regenerate', onPress: () => void regenerate('full') }])} />
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{kinds.map((kind) => <Chip key={kind} label={\`Regenerate \${kind.toUpperCase()}\`} onPress={() => void regenerate('category', kind)} />)}</View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{kinds.map((kind) => <Chip key={kind} label={`Regenerate ${kind.toUpperCase()}`} onPress={() => void regenerate('category', kind)} />)}</View>
           </Card>
           <Card style={{ gap: 10 }}>
             <Text variant="heading">Export PDF</Text>
@@ -229,11 +229,11 @@ export function TestStudioScreen() {
               <ChoiceRow label="Explanations" value={config.includeExplanations} onChange={(v) => setConfig((c) => ({ ...c, includeExplanations: v }))} />
               <ChoiceRow label="Marking scheme" value={config.includeMarking} onChange={(v) => setConfig((c) => ({ ...c, includeMarking: v }))} />
             </View>
-            <Button title={busy ? 'Generating paper…' : \`Generate test (\${policy?.generation_cost ?? 10} credits)\`} loading={busy} fullWidth disabled={busy || (config.mcq + config.short + config.long < 1) || (config.mcq + config.short + config.long > (policy?.max_questions ?? 50))} onPress={() => void generate()} />
+            <Button title={busy ? 'Generating paper…' : `Generate test (${policy?.generation_cost ?? 10} credits)`} loading={busy} fullWidth disabled={busy || (config.mcq + config.short + config.long < 1) || (config.mcq + config.short + config.long > (policy?.max_questions ?? 50))} onPress={() => void generate()} />
           </Card>
           <Card style={{ gap: 8 }}>
             <Text variant="heading">Saved tests</Text>
-            {loading ? <ActivityIndicator color={colors.primary} /> : history.length ? history.map((item) => <ListRow key={item.id} title={item.title} subtitle={\`\${item.total_marks} marks · \${new Date(item.updated_at).toLocaleDateString()} · v\${item.version}\`} onPress={() => void loadPaper(item.id)} trailing={<Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />} />) : <EmptyState icon="document-text-outline" title="No saved tests yet" message="Generate a paper and it will appear here." />}
+            {loading ? <ActivityIndicator color={colors.primary} /> : history.length ? history.map((item) => <ListRow key={item.id} title={item.title} subtitle={`${item.total_marks} marks · ${new Date(item.updated_at).toLocaleDateString()} · v${item.version}`} onPress={() => void loadPaper(item.id)} trailing={<Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />} />) : <EmptyState icon="document-text-outline" title="No saved tests yet" message="Generate a paper and it will appear here." />}
           </Card>
         </>}
       </ScrollView>
