@@ -12,6 +12,10 @@ export default function AppLayout() {
       <Stack.Screen name="project/[id]" options={{ title: 'Project' }} />
       <Stack.Screen name="photo" options={{ title: 'Photo Studio' }} />
       <Stack.Screen name="video" options={{ title: 'Video Studio' }} />
+      <Stack.Screen name="education/presentations" options={{ title: 'Presentation Builder' }} />
+      <Stack.Screen name="education/tests" options={{ title: 'Test Studio' }} />
+      <Stack.Screen name="education/website" options={{ title: 'Website Builder' }} />
+      <Stack.Screen name="education/quiz" options={{ title: 'Quiz Studio' }} />
     </Stack>
   );
 }
