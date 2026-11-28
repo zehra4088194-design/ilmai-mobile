@@ -135,7 +135,7 @@ export const websiteApi = {
     contentDetails?: string; referenceSite?: string; contactDetails?: string;
   }): Promise<WebsiteResponse> {
     let raw = '';
-    await api.stream('/api/generate/website', body, { onText: (chunk) => { raw += chunk; } });
+    await api.stream('/api/generate/website', body, { onText: (chunk) => { raw += chunk; }, timeoutMs: 570000 });
     const frames = raw.split(/\r?\n/).filter((line) => line.startsWith('data:'));
     const frame = frames.at(-1);
     if (!frame) throw new Error('Website generation ended without a response. Check the server logs and try again.');
