@@ -17,7 +17,7 @@ const STYLE_OPTIONS = ['Modern and minimal','Premium editorial','Playful and col
 export function WebsiteBuilderScreen() {
   const { colors } = useTheme();
   const catalog = useModels();
-  const codeModels = useMemo(() => catalog.models.filter((model) => !model.locked && CODE_FAMILIES.test(\`\${model.id} \${model.name}\`) && (model.outputModalities ?? ['text']).includes('text')), [catalog.models]);
+  const codeModels = useMemo(() => catalog.models.filter((model) => !model.locked && CODE_FAMILIES.test(`${model.id} ${model.name}`) && (model.outputModalities ?? ['text']).includes('text')), [catalog.models]);
   const [websiteName, setWebsiteName] = useState('');
   const [idea, setIdea] = useState('');
   const [industry, setIndustry] = useState('');
@@ -67,7 +67,7 @@ export function WebsiteBuilderScreen() {
     setSharing(true); setError(null);
     try {
       const bytes = createZip(result.project.files);
-      await shareBytes(bytes, \`\${result.project.projectName || 'ilmai-website'}.zip\`, 'application/zip');
+      await shareBytes(bytes, `${result.project.projectName || 'ilmai-website'}.zip`, 'application/zip');
     } catch (e) { setError(toMessage(e)); }
     finally { setSharing(false); }
   }
@@ -118,7 +118,7 @@ export function WebsiteBuilderScreen() {
           <Card style={{ gap: 10 }}>
             <Text variant="heading">{result.project.projectName}</Text>
             <Text>{result.project.summary}</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}><Chip label={\`\${result.project.files.length} files\`} /><Chip label={\`\${result.creditsCharged} credits\`} /><Chip label={result.model} /></View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}><Chip label={`${result.project.files.length} files`} /><Chip label={`${result.creditsCharged} credits`} /><Chip label={result.model} /></View>
             <Button title={sharing ? 'Preparing ZIP…' : 'Share website project ZIP'} fullWidth loading={sharing} onPress={() => void downloadZip()} />
           </Card>
           <Card style={{ gap: 8 }}>
