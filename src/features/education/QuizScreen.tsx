@@ -80,26 +80,26 @@ export function QuizScreen() {
             {score ? <Text color={score.score / Math.max(score.total, 1) >= 0.7 ? colors.success : colors.warning}>{Math.round(score.score / Math.max(score.total, 1) * 100)}% correct</Text> : null}
           </Card>
           {quiz.questions.map((question, index) => (
-            <Card key={\`\${index}-\${question.question}\`} style={{ gap: 10 }}>
+            <Card key={`${index}-${question.question}`} style={{ gap: 10 }}>
               <Text variant="label" color={colors.primary}>QUESTION {index + 1} · {question.type === 'tf' ? 'TRUE / FALSE' : 'MULTIPLE CHOICE'}</Text>
               <Text variant="bodyMedium">{question.question}</Text>
               <View style={{ gap: 7 }}>{question.options.map((option, optionIndex) => {
                 const selected = answers[index] === optionIndex;
-                return <Chip key={\`\${optionIndex}-\${option}\`} label={\`\${String.fromCharCode(65 + optionIndex)}. \${option}\`} selected={selected} onPress={() => !score && setAnswers((current) => current.map((value, i) => i === index ? optionIndex : value))} />;
+                return <Chip key={`${optionIndex}-${option}`} label={`${String.fromCharCode(65 + optionIndex)}. ${option}`} selected={selected} onPress={() => !score && setAnswers((current) => current.map((value, i) => i === index ? optionIndex : value))} />;
               })}</View>
               {score ? <View style={{ backgroundColor: colors.muted, borderRadius: 12, padding: 10, gap: 4 }}>
-                <Text variant="label" color={answers[index] === question.answer ? colors.success : colors.danger}>{answers[index] === question.answer ? 'Correct' : \`Correct answer: \${question.options[question.answer]}\`}</Text>
+                <Text variant="label" color={answers[index] === question.answer ? colors.success : colors.danger}>{answers[index] === question.answer ? 'Correct' : `Correct answer: ${question.options[question.answer]}`}</Text>
                 {question.explanation ? <Text variant="caption">{question.explanation}</Text> : null}
               </View> : null}
             </Card>
           ))}
-          {!score ? <Button title={busy ? 'Checking answers…' : \`Submit quiz (\${answered}/\${quiz.questions.length})\`} loading={busy} disabled={busy || answered !== quiz.questions.length} fullWidth onPress={() => void submit()} /> : <Button title="Try again" variant="outline" fullWidth onPress={restart} />}
+          {!score ? <Button title={busy ? 'Checking answers…' : `Submit quiz (${answered}/${quiz.questions.length})`} loading={busy} disabled={busy || answered !== quiz.questions.length} fullWidth onPress={() => void submit()} /> : <Button title="Try again" variant="outline" fullWidth onPress={restart} />}
           <Button title="Create a different quiz" variant="ghost" fullWidth onPress={() => setQuiz(null)} />
         </> : <>
           <Card style={{ gap: 12 }}>
             <Text variant="heading">Build a quiz</Text>
             <TextField label="Topic" value={topic} onChangeText={setTopic} placeholder="e.g. Pakistan history, Class 8 science" />
-            <View style={{ gap: 8 }}><Text variant="label">Question count</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{[5, 10, 15, 20].map((n) => <Chip key={n} label={\`\${n}\`} selected={count === n} onPress={() => setCount(n)} />)}</View></View>
+            <View style={{ gap: 8 }}><Text variant="label">Question count</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{[5, 10, 15, 20].map((n) => <Chip key={n} label={`${n}`} selected={count === n} onPress={() => setCount(n)} />)}</View></View>
             <View style={{ gap: 8 }}><Text variant="label">Difficulty</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{(['easy','medium','hard'] as const).map((v) => <Chip key={v} label={v} selected={difficulty === v} onPress={() => setDifficulty(v)} />)}</View></View>
             <View style={{ gap: 8 }}><Text variant="label">Question type</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{(['mcq','tf','mixed'] as const).map((v) => <Chip key={v} label={v === 'tf' ? 'True / False' : v.toUpperCase()} selected={kind === v} onPress={() => setKind(v)} />)}</View></View>
             <View style={{ gap: 8 }}><Text variant="label">Language</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{['English','Urdu','Roman Urdu'].map((v) => <Chip key={v} label={v} selected={language === v} onPress={() => setLanguage(v)} />)}</View></View>
