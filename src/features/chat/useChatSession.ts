@@ -5,7 +5,7 @@ import { groupMessages } from '@/utils/history';
 
 export type LiveAnswer = { key: string; turn: string; model: string; actualModel?: string; content: string; status: 'streaming' | 'done' | 'error'; error?: string };
 export type DisplayAnswer = { key: string; id?: string; model: string | null; content: string; streaming: boolean; error?: string; summary?: string };
-export type Turn = { key: string; user?: MessageRow; answers: DisplayAnswer[] };
+export type Turn = { key: string; user?: MessageRow; answers: DisplayAnswer[]; quiz?: MessageRow };
 export type SendArgs = { text: string; models: string[]; thinking?: ThinkingEffort; attachmentIds?: string[]; attachmentNames?: string[] };
 
 const localId = () => `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -102,7 +102,7 @@ export function useChatSession(initialId?: string) {
     const pending: DisplayAnswer[] = live.filter((a) => g.user && a.turn === g.user.id).map((a) => ({
       key: a.key, model: a.actualModel ?? a.model, content: a.content, streaming: a.status === 'streaming', error: a.error,
     }));
-    return { key: g.key, user: g.user, answers: [...persisted, ...pending] };
+    return { key: g.key, user: g.user, answers: [...persisted, ...pending], quiz: g.quiz };
   }), [rows, live]);
 
   return { conversationId, title, turns, loading, busy, error, suggestions, load, reset, send, stop, summarize, clearError: () => setError(null) };
