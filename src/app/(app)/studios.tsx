@@ -1,42 +1,37 @@
-import { Linking, ScrollView } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Badge, ListRow, Screen, Text } from '@/components';
-import { env } from '@/config/env';
+import { Badge, Card, ListRow, Screen, Text } from '@/components';
 import { useModels } from '@/hooks/useModels';
 import { useTheme } from '@/theme/ThemeProvider';
 
-const NATIVE = [
-  { key: 'image_generation', title: 'Photo Studio', route: '/photo', icon: 'image-outline' },
-  { key: 'video_generation', title: 'Video Studio', route: '/video', icon: 'videocam-outline' },
-] as const;
 const ITEMS = [
-  { key: 'presentations', title: 'Education: Presentation Builder', path: '/education/presentations', icon: 'easel-outline' },
-  { key: 'teacher_tests', title: 'Education: Test Studio', path: '/education/tests', icon: 'school-outline' },
+  { key: 'image_generation', title: 'Photo Studio', subtitle: 'Create and edit images', route: '/photo', icon: 'image-outline' },
+  { key: 'video_generation', title: 'Video Studio', subtitle: 'Generate AI videos', route: '/video', icon: 'videocam-outline' },
+  { key: 'presentations', title: 'Presentation Builder', subtitle: 'Create and export slide decks', route: '/education/presentations', icon: 'easel-outline' },
+  { key: 'teacher_tests', title: 'Test Studio', subtitle: 'Build papers and answer keys', route: '/education/tests', icon: 'school-outline' },
+  { key: 'text_chat', title: 'Website Builder', subtitle: 'Generate a complete website project', route: '/education/website', icon: 'globe-outline' },
+  { key: 'quiz', title: 'Quiz Studio', subtitle: 'Create quizzes and check your score', route: '/education/quiz', icon: 'help-circle-outline' },
 ] as const;
 
-/**
- * Photo and Video Studio are native. Education tools (Presentation Builder, Test Studio) are still web-only (see docs/HANDOFF.md).
- * Nothing is simulated: rows show the user's real feature state.
- */
 export default function Studios() {
   const { colors } = useTheme();
-  const m = useModels();
+  const models = useModels();
   return (
     <Screen edges={[]}>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 6 }}>
-        {NATIVE.map((i) => {
-          const state = m.featureState(i.key);
-          return <ListRow key={i.key} title={i.title} subtitle={state === 'locked_plan' ? 'Locked on your plan' : state === 'coming_soon' ? 'Coming soon' : 'Create with AI'}
-            leading={<Ionicons name={i.icon} size={24} color={colors.primary} />} disabled={state === 'locked_plan' || state === 'coming_soon'} onPress={() => router.push(i.route)} />;
-        })}
-        <Text muted style={{ marginTop: 10 }}>Education tools open on ilmai.online for now.</Text>
-        {ITEMS.map((i) => {
-          const state = m.featureState(i.key);
-          return <ListRow key={i.key} title={i.title} subtitle={state === 'locked_plan' ? 'Locked on your plan' : state === 'coming_soon' ? 'Coming soon' : 'Open on the web'}
-            leading={<Ionicons name={i.icon} size={24} color={colors.primary} />} disabled={state === 'locked_plan' || state === 'coming_soon'}
-            trailing={<Badge label="Web" />} onPress={() => void Linking.openURL(`${env.siteUrl}${i.path}`)} />;
-        })}
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 36 }}>
+        <View style={{ gap: 4 }}><Text variant="title">Ilm AI Studios</Text><Text muted>Creative tools and learning workspaces in one place.</Text></View>
+        <Card style={{ padding: 6, gap: 2 }}>
+          {ITEMS.map((item) => {
+            const state = models.featureState(item.key);
+            const locked = state === 'locked_plan' || state === 'coming_soon';
+            return <ListRow key={item.route} title={item.title} subtitle={state === 'locked_plan' ? 'Locked on your current plan' : state === 'coming_soon' ? 'Coming soon for your plan' : item.subtitle}
+              leading={<View style={{ width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accent }}><Ionicons name={item.icon as keyof typeof Ionicons.glyphMap} size={23} color={colors.primary} /></View>}
+              trailing={locked ? <Badge label="Locked" /> : <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />}
+              disabled={locked || models.loading} onPress={() => router.push(item.route as never)} />;
+          })}
+        </Card>
+        <Text variant="caption" muted>Availability and plan limits are checked by the Ilm AI backend when you open or run a tool.</Text>
       </ScrollView>
     </Screen>
   );
