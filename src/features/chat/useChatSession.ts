@@ -94,7 +94,7 @@ export function useChatSession(initialId?: string) {
     return r.summary;
   }, [conversationId, load]);
 
-  const turns = useMemo<Turn[]>(() => groupMessages(rows).filter((g) => g.user || g.answers.length).map((g) => {
+  const turns = useMemo<Turn[]>(() => groupMessages(rows).filter((g) => g.user || g.answers.length || g.quiz).map((g) => {
     const persisted: DisplayAnswer[] = g.answers.map((a) => ({
       key: a.id, id: a.id, model: a.model, content: a.content, streaming: false,
       summary: typeof a.meta?.comparison_summary === 'string' ? a.meta.comparison_summary : undefined,
