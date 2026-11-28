@@ -11,4 +11,12 @@ describe('groupMessages', () => {
   it('falls back to the latest user message when turn is missing', () => {
     expect(groupMessages([row('u1', 'user'), row('a1', 'assistant')])[0].answers).toHaveLength(1);
   });
+  it('keeps generated quiz messages as their own history item', () => {
+    const quiz = row('quiz-message', 'assistant', { kind: 'quiz', quiz_id: 'quiz-123' });
+    const groups = groupMessages([quiz]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].quiz).toBe(quiz);
+    expect(groups[0].answers).toEqual([]);
+  });
+
 });
