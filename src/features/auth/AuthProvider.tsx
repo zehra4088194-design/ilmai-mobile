@@ -45,7 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (alive) { setSession(null); setLoading(false); }
     });
 
-    const syncRefresh = (state: AppStateStatus) => {
+    const syncRefresh = (state: AppStateStatus | null) => {
       if (state === 'active') supabase.auth.startAutoRefresh();
       else supabase.auth.stopAutoRefresh();
     };
