@@ -195,7 +195,7 @@ export function TestStudioScreen() {
           <Card style={{ gap: 10 }}>
             <Text variant="heading">Export PDF</Text>
             {(['question_paper', 'answer_key', 'teacher_copy'] as const).map((type) => <Button key={type} title={type.replace('_', ' ').replace(/\b\w/g, (x) => x.toUpperCase())} variant="outline" fullWidth loading={exportBusy} disabled={exportBusy || !policy?.pdf_export} onPress={() => void exportPaper(type)} />)}
-            {!policy?.pdf_export ? <Text variant="caption" muted>PDF export is disabled in the administrator's Test Studio settings.</Text> : null}
+            {!policy?.pdf_export ? <Text variant="caption" muted>PDF export is disabled in the administrator&apos;s Test Studio settings.</Text> : null}
             {exports.slice(0, 3).map((item) => <Text key={item.id} variant="caption" muted>{item.documentType.replace('_', ' ')} · {item.status} · {new Date(item.createdAt).toLocaleDateString()}</Text>)}
           </Card>
           <View style={{ flexDirection: 'row', gap: 8 }}>
