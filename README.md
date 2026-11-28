@@ -41,6 +41,17 @@ The development, preview and production EAS profiles already include the public 
 
 Every push to `main` and every pull request runs the GitHub Actions workflow in `.github/workflows/ci.yml`: dependency install, TypeScript typecheck, lint, Jest tests, and an Android bundle export.
 
+## Native Studios and Education
+
+The mobile app includes native screens for Presentation Builder, Test Studio, Website Builder and Quiz Studio. These tools call the existing authenticated `ilmai.online` API; model availability, feature access, credits, generation limits and persistence remain enforced by the backend.
+
+- Presentation Builder: Ilm AI Auto, available Claude models, optional Gamma generation, slide editing, PPTX export and backend-dependent PDF export.
+- Test Studio: source-file upload, question-paper generation, editing, answer-key review, regeneration and PDF exports.
+- Website Builder: supported code-model picker, website brief, generated source listing, ZIP share and separate backend build verification.
+- Quiz Studio: MCQ/true-false/mixed generation, answer submission and server-computed scores.
+
+These are source-code features, not a claim of successful production/device testing. Gamma API credentials, the PDF renderer, website sandbox service and deployed backend Bearer-auth support must be configured server-side as described in `docs/HANDOFF.md`.
+
 ## Quality gates
 ```bash
 npm run typecheck   # tsc --noEmit
