@@ -6,6 +6,8 @@ import type {
 } from '@/types/api';
 import { supabase } from '../supabase';
 import { ApiClient } from './client';
+import { createNdjsonParser } from '@/utils/ndjson';
+import type { AgentBody, AgentEvent, ExecEvent, FileContent, FileEntry, PreviewResult, SearchHit, Workspace } from '@/types/workspace';
 
 export { ApiError, toMessage } from './errors';
 
@@ -158,4 +160,46 @@ export const websiteApi = {
 /** `/api/prompt/enhance`: rewrites a prompt so the model can answer it more accurately (same language/script). */
 export const promptApi = {
   enhance: (prompt: string) => api.post<{ prompt: string; model: string }>('/api/prompt/enhance', { prompt }).then((r) => r.prompt),
+};
+
+/**
+ * AI Workspace (persistent per-conversation E2B sandbox). Every call goes through the authenticated ApiClient
+ * (Bearer token + one refresh on 401). Endpoints and bodies are copied from ilmai.online `src/app/api/workspaces/**`.
+ */
+export type NdjsonHandlers<E> = { onEvent: (e: E) => void; onMalformed?: (line: string) => void; signal?: AbortSignal };
+async function streamNdjson<E>(path: string, body: unknown, h: NdjsonHandlers<E>, timeoutMs: number): Promise<void> {
+  const parser = createNdjsonParser<E>(h.onEvent, h.onMalformed);
+  await api.stream(path, body, { onText: (t) => parser.push(t), signal: h.signal, timeoutMs });
+  parser.end();
+}
+const ws = (id: string) => `/api/workspaces/${encodeURIComponent(id)}`;
+
+export const workspaceApi = {
+  /** Read-only lookup. Never creates a sandbox; `null` when the conversation has no workspace yet. */
+  lookup: (conversationId: string) => api.get<{ workspace: Workspace | null }>(`/api/workspaces/by-conversation/${encodeURIComponent(conversationId)}`).then((r) => r.workspace),
+  /** Idempotent create-or-resume (backend de-duplicates; safe to retry). */
+  ensure: (conversationId: string) => api.post<{ workspace: Workspace }>(`/api/workspaces/by-conversation/${encodeURIComponent(conversationId)}`, {}, { timeoutMs: 125_000, retries: 0 }).then((r) => r.workspace),
+  get: (id: string) => api.get<{ workspace: Workspace }>(ws(id)).then((r) => r.workspace),
+  checkpoint: (id: string) => api.post<{ workspace: Workspace }>(`${ws(id)}/checkpoint`, {}, { timeoutMs: 185_000, retries: 0 }).then((r) => r.workspace),
+
+  /** NDJSON AgentEvent stream. `requestId` must be unique per run (the backend charges credits once per requestId). */
+  agent: (id: string, body: AgentBody, h: NdjsonHandlers<AgentEvent>) => streamNdjson<AgentEvent>(`${ws(id)}/agent`, body, h, 305_000),
+  exec: (id: string, body: { command: string; cwd?: string; background?: boolean; timeout_seconds?: number }, h: NdjsonHandlers<ExecEvent>) => streamNdjson<ExecEvent>(`${ws(id)}/terminal/exec`, body, h, 310_000),
+  sendInput: (id: string, processId: string, data: string) => api.post<{ ok: true }>(`${ws(id)}/terminal/input`, { processId, data }, { retries: 0 }),
+  interrupt: (id: string, processId: string) => api.post<{ ok: true }>(`${ws(id)}/terminal/interrupt`, { processId }, { retries: 0 }),
+  kill: (id: string, processId: string) => api.post<{ ok: true }>(`${ws(id)}/terminal/kill`, { processId }, { retries: 0 }),
+
+  list: (id: string, path = '.') => api.get<{ entries: FileEntry[] }>(`${ws(id)}/files`, { query: { path } }).then((r) => r.entries),
+  read: (id: string, path: string) => api.get<FileContent>(`${ws(id)}/files/content`, { query: { path } }),
+  /** `version` (from `read`) makes the backend reject the save with 409 `version_conflict` if the file changed meanwhile. */
+  write: (id: string, path: string, content: string, version?: string) => api.post<{ ok: true; version: string }>(`${ws(id)}/files/write`, { path, content, ...(version ? { version } : {}) }, { retries: 0 }),
+  mkdir: (id: string, path: string) => api.post<{ ok: true }>(`${ws(id)}/files/mkdir`, { path }, { retries: 0 }),
+  remove: (id: string, path: string) => api.post<{ ok: true }>(`${ws(id)}/files/delete`, { path }, { retries: 0 }),
+  move: (id: string, from: string, to: string) => api.post<{ ok: true }>(`${ws(id)}/files/move`, { from, to }, { retries: 0 }),
+  search: (id: string, q: string) => api.get<{ hits: SearchHit[] }>(`${ws(id)}/files/search`, { query: { q } }).then((r) => r.hits),
+  upload: (id: string, path: string, bytes: Uint8Array, signal?: AbortSignal) => api.postBytes<{ ok: true }>(`${ws(id)}/files/upload?path=${encodeURIComponent(path)}`, bytes, 'application/octet-stream', { signal }),
+  download: (id: string, path: string, signal?: AbortSignal) => api.postRaw(`${ws(id)}/files/download`, { path }, { signal }).then((r) => r.bytes),
+
+  /** The backend only returns a URL after verifying the port is listening inside this sandbox (409 `port_not_listening` otherwise). */
+  preview: (id: string, port: number) => api.post<PreviewResult>(`${ws(id)}/preview`, { port }, { retries: 0, timeoutMs: 30_000 }),
 };

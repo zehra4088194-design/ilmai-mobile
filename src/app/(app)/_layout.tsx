@@ -7,6 +7,7 @@ export default function AppLayout() {
     <Stack screenOptions={{ headerStyle: { backgroundColor: colors.background }, headerTintColor: colors.foreground, headerShadowVisible: false, contentStyle: { backgroundColor: colors.background } }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="chat/[id]" options={{ headerShown: false }} />
+      <Stack.Screen name="workspace/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="plans" options={{ title: 'Plans & credits' }} />
       <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       <Stack.Screen name="usage" options={{ title: 'Usage' }} />
