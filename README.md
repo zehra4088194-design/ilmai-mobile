@@ -52,6 +52,10 @@ The mobile app includes native screens for Presentation Builder, Test Studio, We
 
 These are source-code features, not a claim of successful production/device testing. Gamma API credentials, the PDF renderer, website sandbox service and deployed backend Bearer-auth support must be configured server-side as described in `docs/HANDOFF.md`.
 
+## AI Workspace
+
+Native Workspace (AI / Terminal / Files / Editor / Preview) over the backend's persistent E2B sandbox: see `docs/AI_WORKSPACE_MOBILE.md`.
+
 ## Quality gates
 ```bash
 npm run typecheck   # tsc --noEmit

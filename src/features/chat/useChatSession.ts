@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ApiError, chatApi, conversationsApi, toMessage } from '@/services/api';
 import type { MessageRow, ThinkingEffort } from '@/types/api';
-import { groupMessages } from '@/utils/history';
+import { groupMessages, WORKSPACE_KIND } from '@/utils/history';
 
 export type LiveAnswer = { key: string; turn: string; model: string; actualModel?: string; content: string; status: 'streaming' | 'done' | 'error'; error?: string };
 export type DisplayAnswer = { key: string; id?: string; model: string | null; content: string; streaming: boolean; error?: string; summary?: string };
@@ -78,7 +78,7 @@ export function useChatSession(initialId?: string) {
       const fresh = await load(cid);
       setLive((l) => l.filter((a) => a.turn !== umid || a.status === 'error'));
       if (fresh && !multi) {
-        const last = [...fresh].reverse().find((m) => m.role === 'assistant');
+        const last = [...fresh].reverse().find((m) => m.role === 'assistant' && m.meta?.kind !== WORKSPACE_KIND);
         if (last && !ac.signal.aborted) chatApi.suggest(userRow.content, last.content).then(setSuggestions).catch(() => undefined);
       }
     } catch (e) {

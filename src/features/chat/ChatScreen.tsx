@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
-import { FlatList, Pressable, Share, View } from 'react-native';
+import { Alert, FlatList, Pressable, Share, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { AssistantMessage, Composer, EmptyState, ErrorBanner, IconButton, Logo, ModelPicker, ProviderLogo, Screen, Text, UserBubble, type PendingAttachment } from '@/components';
@@ -17,6 +17,7 @@ import { Sheet } from '@/components/Sheet';
 import { ListRow } from '@/components/ListRow';
 import { pickDocument, pickImage, takePhoto } from './pickFile';
 import { useChatSession, type Turn } from './useChatSession';
+import { workspaceEntryMode } from '@/features/workspace/workspaceLogic';
 
 const STARTERS = ['Explain photosynthesis simply', 'Make a 10 question quiz on Pakistan history', 'Help me plan my study week'];
 
@@ -45,6 +46,14 @@ export function ChatScreen({ id }: { id?: string }) {
   const selectedModels = m.selected.map((sid) => m.models.find((x) => x.id === sid)).filter((x): x is NonNullable<typeof x> => !!x);
   const label = selectedModels.length > 1 ? `${selectedModels.length} models` : selectedModels[0] ? (selectedModels[0].id === 'auto' ? 'Ilm AI Auto' : cleanModelName(selectedModels[0].name)) : 'Choose model';
   const canThink = m.featureState('text_chat') === 'active';
+  // AI Workspace entry: the backend feature list is the only source of truth (hidden -> absent from the list -> no entry).
+  const workspaceState = workspaceEntryMode(m.featureState('ai_workspace'));
+  const openWorkspace = () => {
+    if (workspaceState === 'plan_locked') { router.push('/plans'); return; }
+    if (workspaceState === 'coming_soon') { Alert.alert('AI Workspace is coming soon', 'It will appear here once it is switched on for your account.'); return; }
+    if (!chat.conversationId) { Alert.alert('Start a chat first', 'Each chat gets its own Linux workspace. Send a message, then open the Workspace for this chat.'); return; }
+    router.push(`/workspace/${chat.conversationId}` as never);
+  };
   const fileState = m.featureState('file_upload');
   const voiceState = m.featureState('voice_input');
 
@@ -130,6 +139,7 @@ export function ChatScreen({ id }: { id?: string }) {
           <Text variant="label" numberOfLines={1} style={{ flex: 1 }}>{m.loading ? 'Loading models…' : label}</Text>
           <Ionicons name="chevron-down" size={16} color={colors.mutedForeground} />
         </Pressable>
+        {workspaceState !== 'hidden' ? <IconButton icon={workspaceState === 'plan_locked' ? 'lock-closed-outline' : 'terminal-outline'} label="AI Workspace" onPress={openWorkspace} /> : null}
         <IconButton icon="create-outline" label="New chat" onPress={() => { chat.reset(); setAttachments([]); }} />
       </View>
 
