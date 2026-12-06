@@ -66,7 +66,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!userId) return undefined;
-    void refreshMe();
+    const version = ++requestVersion.current;
+    void meApi.get().then((profile) => {
+      if (version === requestVersion.current && profile.id === userId) setMe(profile);
+    }).catch(() => undefined);
     const listener = AppState.addEventListener('change', (state) => {
       if (state === 'active') void refreshMe();
     });

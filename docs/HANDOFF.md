@@ -78,3 +78,7 @@ The existing green CI is for the previous mobile main commit; this change needs 
 ## Owner scope and billing update
 
 Owner explicitly keeps the admin panel web-only; it is not a mobile parity requirement. Direct-distribution APK profiles keep web checkout; production AAB defaults to account access only until Play Billing or an approved alternative is implemented. The same server-verified entitlements, subscriptions and payment history are displayed in all builds. Added account refresh on foreground, billing/usage/settings refresh on focus/foreground, manual refresh, same-account browser guidance, and an account-ID guard for the displayed profile. No changes to payment settlement, provider settings, Supabase schema, or backend authorization. Actual payment, OAuth and Android testing still require a test account/device and configured live services.
+
+## RevenueCat test preparation
+
+Owner supplied a Test Store public SDK key; kept out of the public repo. Prepared a native test panel and one-command installer (docs/REVENUECAT_TEST.md). The installer must run where npm is reachable, then validate typecheck, ESLint and Android build; SDK is not installed by this preparation commit. Test Store cannot change production plans/credits. Fixed the previous account-refresh ESLint error by keeping initial profile state updates inside a promise callback. New CI pending. No backend or database changes.

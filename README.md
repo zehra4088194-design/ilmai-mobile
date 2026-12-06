@@ -85,3 +85,7 @@ Admin stays on the website. All Android builds consume the same verified account
 - If building a direct APK locally, set `EXPO_PUBLIC_BILLING_MODE=direct` before bundling. Never upload that direct-purchase build to Google Play without confirming eligibility and program requirements.
 
 Reference: https://support.google.com/googleplay/android-developer/answer/9858738 and https://support.google.com/googleplay/android-developer/answer/10281818
+
+## RevenueCat Test Store preparation
+
+See [docs/REVENUECAT_TEST.md](docs/REVENUECAT_TEST.md). Run `node scripts/enable-revenuecat-test.mjs` to install the SDK and apply the prepared Android debug-only test panel with a real npm-generated lockfile. The production app remains account-only until server-side settlement is implemented.
