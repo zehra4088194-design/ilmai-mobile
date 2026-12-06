@@ -8,6 +8,7 @@ import { loadVoicePrefs, saveVoicePrefs } from '@/features/voice/voicePrefs';
 import { profileApi } from '@/services/profile';
 import { toMessage, usageApi } from '@/services/api';
 import { useAsync } from '@/hooks/useAsync';
+import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { fmtDate, fmtNum } from '@/utils/format';
 import { ACCENTS, DEFAULT_APPEARANCE, HEADING_COLORS, isHexColor, LOADERS, THEME_FAMILIES, type Appearance } from '@/theme/appearance';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -54,6 +55,7 @@ export default function Settings() {
   const [voice, setVoice] = useState<VoicePrefs>(DEFAULT_VOICE_PREFS);
   const [voices, setVoices] = useState<DeviceVoice[]>([]);
   const usage = useAsync(() => usageApi.get(30, 12));
+  useRefreshOnFocus(usage.reload);
 
   useEffect(() => {
     void loadVoicePrefs().then(setVoice);

@@ -75,3 +75,13 @@ For native Google OAuth, email confirmation and password recovery, add these exa
 - `ilmai://auth/reset-password`
 
 The `ilmai.online` API must be deployed from the latest `main` branch because the mobile client authenticates API requests using the Supabase access token in an Authorization Bearer header.
+
+## Android payment distribution
+
+Admin stays on the website. All Android builds consume the same verified account, plans, balances and payment history through the existing API. No new database or client-side credit grants.
+
+- `development` / `preview` EAS APKs: direct distribution only; website billing link enabled. Users sign into the same account in their browser, complete the existing Paddle or PayPro checkout (if configured), and return to the app. The app refreshes account details on resume and offers manual refresh.
+- `production` EAS AAB: account-access-only; the direct checkout link and web plan prices are not presented. Existing subscriptions are usable. This is not a claim of Google Play approval; review the full app and store policy before submission. Native Google Play Billing is not integrated.
+- If building a direct APK locally, set `EXPO_PUBLIC_BILLING_MODE=direct` before bundling. Never upload that direct-purchase build to Google Play without confirming eligibility and program requirements.
+
+Reference: https://support.google.com/googleplay/android-developer/answer/9858738 and https://support.google.com/googleplay/android-developer/answer/10281818

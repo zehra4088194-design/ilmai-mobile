@@ -2,12 +2,14 @@ import { Alert, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Badge, Card, ListRow, Screen, Text, Button } from '@/components';
+import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { useTheme } from '@/theme/ThemeProvider';
 
 export default function Account() {
   const { colors } = useTheme();
-  const { me, signOut } = useAuth();
+  const { me, signOut, refreshMe } = useAuth();
+  useRefreshOnFocus(refreshMe);
   return (
     <Screen edges={['top']}>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
