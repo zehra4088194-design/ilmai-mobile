@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, ScrollView, Share, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Button, Card, Chip, EmptyState, ErrorBanner, ListRow, OptionRow, Screen, Sheet, Text, TextField } from '@/components';
+import { CreativeTemplates } from '@/features/studio/CreativeTemplates';
+import { applyStudioTemplate } from '@/utils/creativeTemplates';
 import { useAsync } from '@/hooks/useAsync';
 import { ApiError, imageApi, mediaApi, newRequestId, toMessage } from '@/services/api';
 import { pickImage } from '@/features/chat/pickFile';
@@ -73,6 +75,11 @@ export default function PhotoStudio() {
           <Text variant="label" muted>Model</Text>
           <ListRow title={active.name} subtitle={active.description} onPress={() => setPickerOpen(true)} />
         </Card>
+        <CreativeTemplates kind="image_template" disabled={busy} onSelect={(template) => {
+          const next = applyStudioTemplate('image_template', prompt, template);
+          if (next === null) { setError('This template would exceed the 6,000 character prompt limit. Shorten the prompt first.'); return; }
+          setPrompt(next); setError(null);
+        }} />
         <TextField label="Describe your image" value={prompt} onChangeText={setPrompt} multiline numberOfLines={4} maxLength={6000} placeholder="A watercolor of Badshahi Mosque at sunrise…" style={{ minHeight: 100, textAlignVertical: 'top' }} />
         {has('negative_prompt') ? <TextField label="Negative prompt (optional)" value={negative} onChangeText={setNegative} maxLength={1200} /> : null}
         {has('aspect_ratio') ? <OptionRow label="Aspect ratio" options={opt?.aspect_ratio ?? []} value={aspect} onChange={setAspect} /> : null}

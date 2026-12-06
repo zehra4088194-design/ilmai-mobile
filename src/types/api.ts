@@ -11,6 +11,13 @@ export type ModelInfo = {
 };
 export type ModelsResponse = { default: string | null; multi: boolean; maxParallel: number; models: ModelInfo[] };
 
+/** Public creative catalog returned by the existing web /api/creatives endpoint. */
+export type CreativeLocation = 'banner' | 'image_template' | 'video_template';
+export type SiteCreative = {
+  id: string; title: string | null; altText: string | null; location: CreativeLocation;
+  templatePrompt: string | null; mime: string; url: string;
+};
+
 export type FeatureState = 'active' | 'locked_plan' | 'coming_soon' | 'hidden';
 export type UserFeature = { key: string; label: string; description: string; icon: string; min_plan: Plan; state: FeatureState; sort_order: number };
 

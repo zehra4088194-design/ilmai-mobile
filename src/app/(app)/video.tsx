@@ -3,6 +3,8 @@ import { ActivityIndicator, Linking, ScrollView, Share, Switch, View } from 'rea
 import { Button, Card, Chip, EmptyState, ErrorBanner, ListRow, OptionRow, Screen, Sheet, Text, TextField } from '@/components';
 import { useVideoJob } from '@/features/studio/useVideoJob';
 import { pickImage } from '@/features/chat/pickFile';
+import { CreativeTemplates } from '@/features/studio/CreativeTemplates';
+import { applyStudioTemplate } from '@/utils/creativeTemplates';
 import { useAsync } from '@/hooks/useAsync';
 import { mediaApi, newRequestId, toMessage, videoApi } from '@/services/api';
 import { VIDEO_TERMINAL, type VideoJob } from '@/types/api';
@@ -80,6 +82,11 @@ export default function VideoStudio() {
     <Screen edges={[]} keyboard>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled">
         <Card><Text variant="label" muted>Model</Text><ListRow title={active.name} subtitle={active.description} onPress={() => setPickerOpen(true)} /></Card>
+        <CreativeTemplates kind="video_template" disabled={busy} onSelect={(template) => {
+          const next = applyStudioTemplate('video_template', prompt, template);
+          if (next === null) { setError('This template would exceed the 6,000 character prompt limit. Shorten the prompt first.'); return; }
+          setPrompt(next); setError(null);
+        }} />
         <TextField label="Describe your video" value={prompt} onChangeText={setPrompt} multiline numberOfLines={4} maxLength={6000} style={{ minHeight: 100, textAlignVertical: 'top' }} />
         <OptionRow label="Duration (seconds)" options={active.supportedDurations} value={effectiveDuration} onChange={setDuration} />
         <OptionRow label="Aspect ratio" options={active.supportedAspectRatios} value={aspect} onChange={setAspect} />

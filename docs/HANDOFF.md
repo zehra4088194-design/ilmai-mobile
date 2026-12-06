@@ -68,3 +68,9 @@ Added: Settings (profile name, appearance synced to `profiles.preferences.appear
 Backend: apply `docs/backend-patches/web-usage-api.patch` to the web repo (`git am`) and deploy before using the Usage screen.
 Needs a native rebuild (new modules: expo-speech, expo-speech-recognition; RECORD_AUDIO is now allowed in app.json).
 Not built: admin panel, KaTeX math rendering, in-app checkout, native Turnstile CAPTCHA, push notifications, realtime voice-call mode.
+
+## Current native parity changes
+
+Compared current website main and mobile main, not the original audit snapshot. This change adds the four website Photo Studio templates, live admin image/video templates from the existing public /api/creatives contract, feature visibility in Studios, custom accent/heading colours, monochrome/reset/preview controls, current website heading presets, and Settings credit balances/recent activity using the existing authenticated /api/usage route. The usage route and Bearer auth are already present on website main; production deployment and credentials still need device validation. No schema, auth policy, backend or dependency changes.
+
+The existing green CI is for the previous mobile main commit; this change needs its own CI and real Android smoke test. Remaining gaps include native admin screens, full math rendering, billing integration subject to Play policy, native CAPTCHA if required, production OAuth/reset redirect configuration, and a signed Android build. Do not claim complete feature/visual parity until the outstanding items and device tests are verified.
