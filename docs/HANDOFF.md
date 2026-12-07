@@ -82,3 +82,7 @@ Owner explicitly keeps the admin panel web-only; it is not a mobile parity requi
 ## RevenueCat test preparation
 
 Owner supplied a Test Store public SDK key; kept out of the public repo. Prepared a native test panel and one-command installer (docs/REVENUECAT_TEST.md). The installer must run where npm is reachable, then validate typecheck, ESLint and Android build; SDK is not installed by this preparation commit. Test Store cannot change production plans/credits. Fixed the previous account-refresh ESLint error by keeping initial profile state updates inside a promise callback. New CI pending. No backend or database changes.
+
+## Permanent SDK integration
+
+Installed the real RevenueCat dependency and compatible Expo development client via GitHub Actions run 47862381185. Committed the actual generated package/lock delta and moved the tested panel into the normal app source tree. The optional installer has been removed; npm ci now installs the SDK. Debug Test Store uses only the two owner-defined package/product pairs. No live credits are granted. Native debug compilation and actual device/RevenueCat test still need verification. The original mobile default Supabase project reference is not among the two currently connected Supabase projects; verify the deployed website's public configuration before claiming same-account production compatibility. No database configuration was changed based on this discrepancy.

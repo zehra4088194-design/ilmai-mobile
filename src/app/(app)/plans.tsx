@@ -3,6 +3,7 @@ import { ActivityIndicator, Linking, ScrollView, View } from 'react-native';
 import { Badge, Button, Card, EmptyState, ErrorBanner, Screen, Text } from '@/components';
 import { env } from '@/config/env';
 import { useAuth } from '@/features/auth/AuthProvider';
+import { RevenueCatTestPanel, revenueCatTestEnabled } from '@/features/billing/RevenueCatTestPanel';
 import { useAsync } from '@/hooks/useAsync';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { billingApi, toMessage, usageApi } from '@/services/api';
@@ -12,7 +13,7 @@ import { fmtDate, fmtNum } from '@/utils/format';
 /** Shared entitlements; the direct APK may open existing web checkout. No Play billing is simulated. */
 export default function Plans() {
   const { colors } = useTheme();
-  const { me, refreshMe } = useAuth();
+  const { me, refreshMe, session } = useAuth();
   const plans = useAsync(() => billingApi.plans());
   const subscriptions = useAsync(() => billingApi.subscriptions());
   const usage = useAsync(() => usageApi.get(30, 1));
@@ -46,6 +47,7 @@ export default function Plans() {
           <Button title="Refresh account" variant="outline" loading={loading} onPress={() => void refresh()} />
           {usage.error ? <ErrorBanner message={usage.error} onRetry={reloadUsage} /> : null}
         </Card>
+        {revenueCatTestEnabled && session ? <RevenueCatTestPanel key={session.user.id} userId={session.user.id} /> : null}
         <Text variant="heading">Your subscriptions</Text>
         {subscriptions.error ? <ErrorBanner message={subscriptions.error} onRetry={reloadSubscriptions} /> : null}
         {!subscriptions.loading && !subscriptions.error && !subscriptions.data?.length ? <Text muted>No subscriptions recorded.</Text> : null}

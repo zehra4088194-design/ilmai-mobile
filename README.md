@@ -89,3 +89,7 @@ Reference: https://support.google.com/googleplay/android-developer/answer/985873
 ## RevenueCat Test Store preparation
 
 See [docs/REVENUECAT_TEST.md](docs/REVENUECAT_TEST.md). Run `node scripts/enable-revenuecat-test.mjs` to install the SDK and apply the prepared Android debug-only test panel with a real npm-generated lockfile. The production app remains account-only until server-side settlement is implemented.
+
+### RevenueCat SDK is now committed
+
+Run `npm ci` directly; the previous optional installer is superseded. See [RevenueCat Test Store setup](docs/REVENUECAT_TEST.md). The exact native dependency lock was generated and validated in CI. Production purchases remain off until server settlement and Play credentials are verified.
