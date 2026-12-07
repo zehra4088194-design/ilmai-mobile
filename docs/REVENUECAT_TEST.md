@@ -34,3 +34,7 @@ Check Product catalog → Test Store, the current offering and its packages. Use
 References: https://www.revenuecat.com/docs/getting-started/installation/expo
 https://www.revenuecat.com/docs/test-and-launch/sandbox/test-store
 https://www.revenuecat.com/docs/customers/identifying-customers
+
+## Catalog confirmed by owner
+
+The `default` offering must contain exactly the two supported packages `pro_monthly` → `ilmai_pro_monthly` and `elite_monthly` → `ilmai_elite_monthly`, with entitlements `pro` and `elite`. The debug panel filters out legacy demo products and entitlements. A separate CI job installs the real SDK, validates its generated lockfile, runs the full suite and attempts an Android debug APK build. No SDK key or real purchase is needed for compile validation; device purchases still need the Test Store key and a signed-in test account.
