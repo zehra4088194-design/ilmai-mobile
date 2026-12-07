@@ -2,7 +2,7 @@ import { File } from 'expo-file-system';
 import { randomUUID } from 'expo-crypto';
 import { env } from '@/config/env';
 import type {
-  BillingPlan, PaymentRecord, UsageSummary, ConversationDetail, ImageGenerateBody, ImageGenerationResult, ImageModelsResponse, ProjectDetail, VideoCreateBody, VideoJob, VideoModelsResponse, ConversationSummary, Folder, LibraryAsset, Me, MediaAsset, ModelsResponse, Project, Subscription, ThinkingEffort, UserFeature, PresentationResult, PresentationDeck, StudioLanguage, GammaStatus, GammaResult, TestConfig, TestHistoryItem, TestPolicy, TestPaper, StudentPaper, TestAnswer, TestExport, QuestionKind, QuizDetail, WebsiteResponse, WebsiteProject, WebsiteBuildCheck,
+  CreativeLocation, SiteCreative, BillingPlan, PaymentRecord, UsageSummary, ConversationDetail, ImageGenerateBody, ImageGenerationResult, ImageModelsResponse, ProjectDetail, VideoCreateBody, VideoJob, VideoModelsResponse, ConversationSummary, Folder, LibraryAsset, Me, MediaAsset, ModelsResponse, Project, Subscription, ThinkingEffort, UserFeature, PresentationResult, PresentationDeck, StudioLanguage, GammaStatus, GammaResult, TestConfig, TestHistoryItem, TestPolicy, TestPaper, StudentPaper, TestAnswer, TestExport, QuestionKind, QuizDetail, WebsiteResponse, WebsiteProject, WebsiteBuildCheck,
 } from '@/types/api';
 import { supabase } from '../supabase';
 import { ApiClient } from './client';
@@ -25,6 +25,11 @@ export const meApi = {
   get: () => api.get<Me>('/api/me'),
   features: () => api.get<{ features: UserFeature[] }>('/api/features').then((r) => r.features),
   models: () => api.get<ModelsResponse>('/api/models'),
+};
+
+/** The same admin-managed public creative catalog used by the website. */
+export const creativesApi = {
+  list: (location: CreativeLocation) => api.get<{ creatives: SiteCreative[] }>('/api/creatives', { query: { location } }).then((r) => r.creatives ?? []),
 };
 
 export const conversationsApi = {
@@ -85,7 +90,7 @@ export const billingApi = {
 
 /** `/api/usage` (added by docs/backend-patches/web-usage-api.patch): the website's Usage page as JSON. */
 export const usageApi = {
-  get: (days = 30) => api.get<UsageSummary>(`/api/usage?days=${days}`),
+  get: (days = 30, limit?: number) => api.get<UsageSummary>('/api/usage', { query: { days, limit } }),
 };
 
 export const newRequestId = (): string => randomUUID();

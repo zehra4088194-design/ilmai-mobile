@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mobile-ci-${{ github.workflow }}-${{ github.ref }}
+  group: mobile-ci-${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -42,3 +42,38 @@ jobs:
 
       - name: Export Android bundle
         run: npx expo export --platform android
+
+  revenuecat-native:
+    name: RevenueCat SDK install, validation and debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked native SDK dependencies
+        run: npm ci --no-audit --no-fund
+      - name: TypeScript
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Unit tests
+        run: npm test -- --runInBand
+      - name: Export Android JavaScript
+        run: npx expo export --platform android
+      - name: Generate Android project
+        run: npx expo prebuild --platform android --no-install
+      - name: Compile Android debug APK
+        working-directory: android
+        run: ./gradlew :app:assembleDebug --no-daemon
+      - name: Upload debug APK for device testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: ilmai-revenuecat-debug
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7

@@ -59,12 +59,13 @@ export const ACCENTS = [
 ] as const;
 
 export const HEADING_COLORS = [
-  { value: 'auto', label: 'Follow accent' },
-  { value: '#22c55e', label: 'Green' },
-  { value: '#60a5fa', label: 'Blue' },
-  { value: '#f472b6', label: 'Pink' },
-  { value: '#f59e0b', label: 'Amber' },
-  { value: '#a78bfa', label: 'Violet' },
+  { value: 'auto', label: 'Theme colour' },
+  { value: '#8b5cf6', label: 'Violet' },
+  { value: '#e11d48', label: 'Rose' },
+  { value: '#d97706', label: 'Amber' },
+  { value: '#059669', label: 'Emerald' },
+  { value: '#0284c7', label: 'Sky' },
+  { value: '#c026d3', label: 'Fuchsia' },
 ] as const;
 
 export const LOADERS: { id: LoaderStyle; label: string }[] = [

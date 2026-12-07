@@ -1,9 +1,59 @@
 {
-  "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
-  "build": {
-    "development": { "developmentClient": true, "distribution": "internal", "android": { "buildType": "apk" }, "env": { "APP_ENV": "development", "EXPO_PUBLIC_API_BASE_URL": "https://ilmai.online", "EXPO_PUBLIC_SUPABASE_URL": "https://prtnydbdvenckavliwwr.supabase.co", "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_hB0IUkBHlgwFHh07l1O56Q_B1dfcirq", "EXPO_PUBLIC_SITE_URL": "https://ilmai.online" } },
-    "preview": { "distribution": "internal", "android": { "buildType": "apk" }, "env": { "APP_ENV": "preview", "EXPO_PUBLIC_API_BASE_URL": "https://ilmai.online", "EXPO_PUBLIC_SUPABASE_URL": "https://prtnydbdvenckavliwwr.supabase.co", "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_hB0IUkBHlgwFHh07l1O56Q_B1dfcirq", "EXPO_PUBLIC_SITE_URL": "https://ilmai.online" } },
-    "production": { "autoIncrement": true, "android": { "buildType": "app-bundle" }, "env": { "APP_ENV": "production", "EXPO_PUBLIC_API_BASE_URL": "https://ilmai.online", "EXPO_PUBLIC_SUPABASE_URL": "https://prtnydbdvenckavliwwr.supabase.co", "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_hB0IUkBHlgwFHh07l1O56Q_B1dfcirq", "EXPO_PUBLIC_SITE_URL": "https://ilmai.online" } }
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
   },
-  "submit": { "production": { "android": { "track": "internal", "releaseStatus": "draft" } } }
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "APP_ENV": "development",
+        "EXPO_PUBLIC_API_BASE_URL": "https://ilmai.online",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://prtnydbdvenckavliwwr.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_hB0IUkBHlgwFHh07l1O56Q_B1dfcirq",
+        "EXPO_PUBLIC_SITE_URL": "https://ilmai.online",
+        "EXPO_PUBLIC_BILLING_MODE": "direct"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "APP_ENV": "preview",
+        "EXPO_PUBLIC_API_BASE_URL": "https://ilmai.online",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://prtnydbdvenckavliwwr.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_hB0IUkBHlgwFHh07l1O56Q_B1dfcirq",
+        "EXPO_PUBLIC_SITE_URL": "https://ilmai.online",
+        "EXPO_PUBLIC_BILLING_MODE": "direct"
+      }
+    },
+    "production": {
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "APP_ENV": "production",
+        "EXPO_PUBLIC_API_BASE_URL": "https://ilmai.online",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://prtnydbdvenckavliwwr.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_hB0IUkBHlgwFHh07l1O56Q_B1dfcirq",
+        "EXPO_PUBLIC_SITE_URL": "https://ilmai.online",
+        "EXPO_PUBLIC_BILLING_MODE": "account_only"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "android": {
+        "track": "internal",
+        "releaseStatus": "draft"
+      }
+    }
+  }
 }

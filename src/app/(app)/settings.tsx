@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, View } from 'react-native';
 import * as Speech from 'expo-speech';
-import { Button, Card, Chip, ListRow, Screen, Text, TextField } from '@/components';
+import { Button, Card, Chip, ErrorBanner, ListRow, Screen, Text, TextField } from '@/components';
 import { env } from '@/config/env';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { loadVoicePrefs, saveVoicePrefs } from '@/features/voice/voicePrefs';
 import { profileApi } from '@/services/profile';
-import { toMessage } from '@/services/api';
-import { ACCENTS, HEADING_COLORS, LOADERS, THEME_FAMILIES, type Appearance } from '@/theme/appearance';
+import { toMessage, usageApi } from '@/services/api';
+import { useAsync } from '@/hooks/useAsync';
+import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
+import { fmtDate, fmtNum } from '@/utils/format';
+import { ACCENTS, DEFAULT_APPEARANCE, HEADING_COLORS, isHexColor, LOADERS, THEME_FAMILIES, type Appearance } from '@/theme/appearance';
 import { useTheme } from '@/theme/ThemeProvider';
 import { DEFAULT_VOICE_PREFS, listVoiceOptions, voiceGender, type DeviceVoice, type VoicePrefs } from '@/utils/voice';
 
@@ -31,6 +34,16 @@ function Stepper({ label, value, step, min, max, onChange }: { label: string; va
   );
 }
 
+function CustomColor({ label, current, onApply }: { label: string; current: string; onApply: (color: string) => void }) {
+  const [draft, setDraft] = useState('');
+  const valid = isHexColor(draft.trim());
+  return <View style={{ gap: 6 }}>
+    <TextField label={label} value={draft} onChangeText={setDraft} autoCapitalize="none" autoCorrect={false} maxLength={7}
+      placeholder={isHexColor(current) ? current : '#171717'} error={draft.length === 7 && !valid ? 'Use a six-digit hex colour, e.g. #22c55e.' : null} />
+    <Button title="Apply custom colour" variant="outline" disabled={!valid} onPress={() => { onApply(draft.trim().toLowerCase()); setDraft(''); }} />
+  </View>;
+}
+
 /** Website Settings parity: profile name, appearance (synced with the account), voice, account and legal links. */
 export default function Settings() {
   const { appearance: a, setAppearance } = useTheme();
@@ -41,6 +54,8 @@ export default function Settings() {
   const [note, setNote] = useState<string | null>(null);
   const [voice, setVoice] = useState<VoicePrefs>(DEFAULT_VOICE_PREFS);
   const [voices, setVoices] = useState<DeviceVoice[]>([]);
+  const usage = useAsync(() => usageApi.get(30, 12));
+  useRefreshOnFocus(usage.reload);
 
   useEffect(() => {
     void loadVoicePrefs().then(setVoice);
@@ -58,6 +73,18 @@ export default function Settings() {
   return (
     <Screen edges={[]}>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 22 }} keyboardShouldPersistTaps="handled">
+        <Section title="Credit balances">
+          {usage.data ? <Card style={{ gap: 8 }}>
+            <Text variant="label" muted>Available shared plan credits</Text>
+            <Text variant="heading">{fmtNum(usage.data.balances.plan)}</Text>
+            {usage.data.balances.periodEnd ? <Text variant="caption" muted>Expires {fmtDate(usage.data.balances.periodEnd)}</Text> : null}
+            <Text variant="label" muted>Available wallet credits</Text>
+            <Text variant="heading">{fmtNum(usage.data.balances.wallet)}</Text>
+            <Text variant="caption" muted>Purchased and top-up credits remain separate from monthly plan credits.</Text>
+          </Card> : null}
+          {usage.loading ? <Text muted>Loading balances…</Text> : null}
+          {usage.error ? <ErrorBanner message={usage.error} onRetry={usage.reload} /> : null}
+        </Section>
         <Section title="Profile" hint="The name shown across Ilm AI.">
           <TextField value={name} onChangeText={setName} placeholder="Display name" maxLength={80} />
           <Button title={saving ? 'Saving…' : 'Save name'} disabled={saving || !name.trim() || name.trim() === (me?.name ?? '')} onPress={() => void saveName()} />
@@ -71,8 +98,11 @@ export default function Settings() {
           <Row>{THEME_FAMILIES.map((f) => <Chip key={f.id} label={f.label} selected={a.family === f.id} onPress={() => set({ family: f.id, accent: f.id === 'classic' ? 'neutral' : f.swatches[1], monochrome: false })} />)}</Row>
           <Text variant="label" muted>Accent colour</Text>
           <Row>{ACCENTS.map((c) => <Dot key={c.id} color={c.swatch} label={c.label} selected={a.accent === c.id && !(a.monochrome && c.id !== '#a1a1aa')} onPress={() => set({ accent: c.id, monochrome: c.id === '#a1a1aa' })} />)}</Row>
+          <CustomColor label="Custom accent colour" current={a.accent} onApply={(accent) => set({ accent, monochrome: false })} />
+          <Chip label={a.monochrome ? 'Monochrome enabled' : 'Use black, white & grey only'} selected={a.monochrome} onPress={() => set({ monochrome: !a.monochrome })} />
           <Text variant="label" muted>Heading colour</Text>
           <Row>{HEADING_COLORS.map((c) => <Chip key={c.value} label={c.label} selected={a.headingColor === c.value} onPress={() => set({ headingColor: c.value })} />)}</Row>
+          <CustomColor label="Custom heading colour" current={a.headingColor} onApply={(headingColor) => set({ headingColor })} />
           <Text variant="label" muted>Heading style</Text>
           <Row>{(['auto', 'serif', 'handwritten', 'minimal'] as const).map((s) => <Chip key={s} label={s[0].toUpperCase() + s.slice(1)} selected={a.headingStyle === s} onPress={() => set({ headingStyle: s })} />)}</Row>
           <Text variant="label" muted>Answer font</Text>
@@ -81,6 +111,12 @@ export default function Settings() {
           <Row>{([['small', 'Small'], ['medium', 'Normal'], ['large', 'Large']] as const).map(([v, l]) => <Chip key={v} label={l} selected={a.codeFontSize === v} onPress={() => set({ codeFontSize: v })} />)}</Row>
           <Text variant="label" muted>Loading animation</Text>
           <Row>{LOADERS.map((l) => <Chip key={l.id} label={l.label} selected={a.loader === l.id} onPress={() => set({ loader: l.id })} />)}</Row>
+          <Card style={{ gap: 8 }}>
+            <Text variant="heading">Live preview</Text>
+            <Text variant="heading" color={a.headingColor === 'auto' ? undefined : a.headingColor}>Beautiful headings for your answers</Text>
+            <Text muted>Paragraph text · links · accent buttons</Text>
+            <Button title="Reset defaults" variant="outline" onPress={() => set(DEFAULT_APPEARANCE)} />
+          </Card>
         </Section>
 
         <Section title="Voice" hint="How Ilm AI reads answers aloud. Saved on this device.">
@@ -101,6 +137,9 @@ export default function Settings() {
           <Button title="Sign out" variant="outline" onPress={() => Alert.alert('Sign out?', undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: () => void signOut() }])} />
         </Section>
 
+        {usage.data ? <Section title="Recent activity">
+          {usage.data.rows.length ? usage.data.rows.map((row) => <ListRow key={row.id} title={row.model || row.kind} subtitle={`${row.kind} · −${fmtNum(row.credits)} credits · ${fmtDate(row.createdAt)}`} />) : <Text muted>Nothing yet.</Text>}
+        </Section> : null}
         <Section title="Legal & support">
           <View>{LEGAL.map(([title, path]) => <ListRow key={path} title={title} onPress={() => void Linking.openURL(`${env.siteUrl}${path}`)} />)}</View>
         </Section>
