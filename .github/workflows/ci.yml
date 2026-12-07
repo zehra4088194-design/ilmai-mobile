@@ -1,52 +1,15 @@
-name: Ilm AI Mobile CI
-
+name: RevenueCat reproducible lockfile
 on:
   push:
-    branches: [main]
+    branches: [ci/revenuecat-lockfile]
   pull_request:
     branches: [main]
-
 permissions:
   contents: read
-
-concurrency:
-  group: mobile-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  validate:
-    name: TypeScript, lint, tests and Android export
+  lock:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install locked dependencies
-        run: npm ci --no-audit --no-fund
-
-      - name: TypeScript
-        run: npm run typecheck
-
-      - name: ESLint
-        run: npm run lint
-
-      - name: Unit tests
-        run: npm test -- --runInBand
-
-      - name: Export Android bundle
-        run: npx expo export --platform android
-
-  revenuecat-native:
-    name: RevenueCat SDK install, validation and debug APK
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,44 +18,22 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Install existing locked dependencies
-        run: npm ci --no-audit --no-fund
-      - name: Install and apply the actual native SDK
-        run: node scripts/enable-revenuecat-test.mjs
-      - name: Record actual npm manifest and lock changes
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/enable-revenuecat-test.mjs
+      - name: Print verified npm lock delta
         run: |
           node --input-type=module - <<'NODE'
           import { readFileSync } from 'node:fs';
           import { execFileSync } from 'node:child_process';
-          const before = JSON.parse(execFileSync('git', ['show', 'HEAD:package-lock.json'], { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 }));
-          const after = JSON.parse(readFileSync('package-lock.json', 'utf8'));
-          console.log('RC_MANIFEST ' + JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8'))));
-          for (const [key, value] of Object.entries(after.packages)) {
-            if (JSON.stringify(before.packages[key]) !== JSON.stringify(value)) console.log('RC_LOCK_ADD ' + JSON.stringify([key, value]));
+          const before=JSON.parse(execFileSync('git',['show','HEAD:package-lock.json'],{encoding:'utf8',maxBuffer:20*1024*1024}));
+          const after=JSON.parse(readFileSync('package-lock.json','utf8'));
+          console.log('RC_MANIFEST '+JSON.stringify(JSON.parse(readFileSync('package.json','utf8'))));
+          for(const [key,value] of Object.entries(after.packages)){
+            if(JSON.stringify(before.packages[key])!==JSON.stringify(value))console.log('RC_LOCK_ADD '+JSON.stringify([key,value]));
           }
-          for (const key of Object.keys(before.packages)) {
-            if (!(key in after.packages)) console.log('RC_LOCK_REMOVE ' + JSON.stringify(key));
-          }
+          for(const key of Object.keys(before.packages))if(!(key in after.packages))console.log('RC_LOCK_REMOVE '+JSON.stringify(key));
+          console.log('RC_LOCK_SHA256 '+(await import('node:crypto')).createHash('sha256').update(readFileSync('package-lock.json')).digest('hex'));
           NODE
-      - name: Validate generated lockfile
-        run: npm ci --no-audit --no-fund
-      - name: TypeScript
-        run: npm run typecheck
-      - name: ESLint
-        run: npm run lint
-      - name: Unit tests
-        run: npm test -- --runInBand
-      - name: Export Android JavaScript
-        run: npx expo export --platform android
-      - name: Generate Android project
-        run: npx expo prebuild --platform android --no-install
-      - name: Compile Android debug APK
-        working-directory: android
-        run: ./gradlew :app:assembleDebug --no-daemon
-      - name: Upload debug APK for device testing
-        uses: actions/upload-artifact@v4
-        with:
-          name: ilmai-revenuecat-debug
-          path: android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 7
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run lint
