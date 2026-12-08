@@ -149,7 +149,7 @@ export function ChatScreen({ id }: { id?: string }) {
 
       <FlatList ref={list} data={chat.turns} keyExtractor={(t) => t.key} renderItem={renderTurn} keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 16, flexGrow: 1 }}
-        ListHeaderComponent={!id && !chat.loading && !chat.busy && !chat.turns.length ? <AdvertisementBanner width={screenWidth - 32} /> : null}
+        ListHeaderComponent={!id && !chat.loading && !chat.busy && !chat.turns.length ? <AdvertisementBanner width={screenWidth - 32} /> : undefined}
         ListEmptyComponent={chat.loading ? undefined : (
           <View style={{ flex: 1, justifyContent: 'center' }}>
             <EmptyState title="How can I help you study?" message="Ask anything — or pick several models to compare their answers." />
