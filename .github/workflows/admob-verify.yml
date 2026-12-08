@@ -1,0 +1,52 @@
+name: AdMob branch verification
+on:
+  push:
+    branches: [feat/admob-android-banner]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Resolve new pinned dependency and print lockfile delta
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          node --input-type=module - <<'NODE'
+          import { readFileSync } from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          const before=JSON.parse(execFileSync('git',['show','HEAD:package-lock.json'],{encoding:'utf8',maxBuffer:20*1024*1024}));
+          const after=JSON.parse(readFileSync('package-lock.json','utf8'));
+          for (const [key,value] of Object.entries(after.packages)) {
+            if (JSON.stringify(before.packages[key]) !== JSON.stringify(value)) console.log('AD_LOCK_ADD '+JSON.stringify([key,value]));
+          }
+          for (const key of Object.keys(before.packages)) if (!(key in after.packages)) console.log('AD_LOCK_REMOVE '+JSON.stringify(key));
+          console.log('AD_LOCK_SHA256 '+(await import('node:crypto')).createHash('sha256').update(readFileSync('package-lock.json')).digest('hex'));
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: admob-package-lock
+          path: package-lock.json
+          if-no-files-found: error
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test -- --runInBand
+      - run: npx expo export --platform android
+      - run: npx expo prebuild --platform android --no-install
+      - name: Compile Android debug APK
+        working-directory: android
+        run: ./gradlew :app:assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ilmai-admob-debug
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7

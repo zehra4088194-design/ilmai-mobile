@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
-import { Alert, FlatList, Pressable, Share, View } from 'react-native';
+import { Alert, FlatList, Pressable, Share, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { AssistantMessage, Composer, EmptyState, ErrorBanner, IconButton, Logo, ModelPicker, ProviderLogo, Screen, Text, UserBubble, type PendingAttachment } from '@/components';
+import { AdvertisementBanner } from '@/features/ads/AdvertisementBanner';
 import { CompareTurn } from '@/features/compare/CompareTurn';
 import { useModels } from '@/hooks/useModels';
 import { mediaApi, promptApi, toMessage, type PickedFile } from '@/services/api';
@@ -23,6 +24,7 @@ const STARTERS = ['Explain photosynthesis simply', 'Make a 10 question quiz on P
 
 export function ChatScreen({ id }: { id?: string }) {
   const { colors } = useTheme();
+  const { width: screenWidth } = useWindowDimensions();
   const m = useModels();
   const chat = useChatSession(id);
   const [text, setText] = useState('');
@@ -147,6 +149,7 @@ export function ChatScreen({ id }: { id?: string }) {
 
       <FlatList ref={list} data={chat.turns} keyExtractor={(t) => t.key} renderItem={renderTurn} keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 16, flexGrow: 1 }}
+        ListHeaderComponent={!id && !chat.loading && !chat.busy && !chat.turns.length ? <AdvertisementBanner width={screenWidth - 32} /> : null}
         ListEmptyComponent={chat.loading ? undefined : (
           <View style={{ flex: 1, justifyContent: 'center' }}>
             <EmptyState title="How can I help you study?" message="Ask anything — or pick several models to compare their answers." />
