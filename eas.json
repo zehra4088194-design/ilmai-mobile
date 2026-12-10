@@ -13,8 +13,8 @@
       "env": {
         "APP_ENV": "development",
         "EXPO_PUBLIC_API_BASE_URL": "https://ilmai.online",
-        "EXPO_PUBLIC_SUPABASE_URL": "https://prtnydbdvenckavliwwr.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_hB0IUkBHlgwFHh07l1O56Q_B1dfcirq",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://bvbipddsowwivuynuuuu.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_G9iGDu8ANBo5IIvRnbCXKA_L8HX6AeN",
         "EXPO_PUBLIC_SITE_URL": "https://ilmai.online",
         "EXPO_PUBLIC_BILLING_MODE": "direct",
         "EXPO_PUBLIC_ADMOB_TEST_ADS": "true"
@@ -28,8 +28,8 @@
       "env": {
         "APP_ENV": "preview",
         "EXPO_PUBLIC_API_BASE_URL": "https://ilmai.online",
-        "EXPO_PUBLIC_SUPABASE_URL": "https://prtnydbdvenckavliwwr.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_hB0IUkBHlgwFHh07l1O56Q_B1dfcirq",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://bvbipddsowwivuynuuuu.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_G9iGDu8ANBo5IIvRnbCXKA_L8HX6AeN",
         "EXPO_PUBLIC_SITE_URL": "https://ilmai.online",
         "EXPO_PUBLIC_BILLING_MODE": "direct",
         "EXPO_PUBLIC_ADMOB_TEST_ADS": "true"
@@ -43,8 +43,8 @@
       "env": {
         "APP_ENV": "production",
         "EXPO_PUBLIC_API_BASE_URL": "https://ilmai.online",
-        "EXPO_PUBLIC_SUPABASE_URL": "https://prtnydbdvenckavliwwr.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_hB0IUkBHlgwFHh07l1O56Q_B1dfcirq",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://bvbipddsowwivuynuuuu.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_G9iGDu8ANBo5IIvRnbCXKA_L8HX6AeN",
         "EXPO_PUBLIC_SITE_URL": "https://ilmai.online",
         "EXPO_PUBLIC_BILLING_MODE": "account_only"
       }
