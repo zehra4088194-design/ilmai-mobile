@@ -2,7 +2,7 @@ import { File } from 'expo-file-system';
 import { randomUUID } from 'expo-crypto';
 import { env } from '@/config/env';
 import type {
-  CreativeLocation, SiteCreative, BillingPlan, PaymentRecord, UsageSummary, ConversationDetail, ImageGenerateBody, ImageGenerationResult, ImageModelsResponse, ProjectDetail, VideoCreateBody, VideoJob, VideoModelsResponse, ConversationSummary, Folder, LibraryAsset, Me, MediaAsset, ModelsResponse, Project, Subscription, ThinkingEffort, UserFeature, PresentationResult, PresentationDeck, StudioLanguage, GammaStatus, GammaResult, TestConfig, TestHistoryItem, TestPolicy, TestPaper, StudentPaper, TestAnswer, TestExport, QuestionKind, QuizDetail, WebsiteResponse, WebsiteProject, WebsiteBuildCheck,
+  CreativeLocation, SiteCreative, UsageSummary, ConversationDetail, ImageGenerateBody, ImageGenerationResult, ImageModelsResponse, ProjectDetail, VideoCreateBody, VideoJob, VideoModelsResponse, ConversationSummary, Folder, LibraryAsset, Me, MediaAsset, ModelsResponse, Project, ThinkingEffort, UserFeature, PresentationResult, PresentationDeck, StudioLanguage, GammaStatus, GammaResult, TestConfig, TestHistoryItem, TestPolicy, TestPaper, StudentPaper, TestAnswer, TestExport, QuestionKind, QuizDetail, WebsiteResponse, WebsiteProject, WebsiteBuildCheck,
 } from '@/types/api';
 import { supabase } from '../supabase';
 import { ApiClient } from './client';
@@ -82,11 +82,7 @@ export const projectsApi = {
 export const libraryApi = {
   list: (q: { kind?: string; q?: string; projectId?: string } = {}) => api.get<{ assets: LibraryAsset[] }>('/api/library', { query: q }).then((r) => r.assets),
 };
-export const billingApi = {
-  plans: () => api.get<{ plans: BillingPlan[] }>('/api/billing/plans').then((r) => r.plans),
-  subscriptions: () => api.get<{ subscriptions: Subscription[] }>('/api/billing/subscription').then((r) => r.subscriptions),
-  payments: () => api.get<{ payments: PaymentRecord[] }>('/api/billing/payments').then((r) => r.payments),
-};
+export { sharedBillingApi as billingApi } from '../sharedBilling';
 
 /** `/api/usage` (added by docs/backend-patches/web-usage-api.patch): the website's Usage page as JSON. */
 export const usageApi = {

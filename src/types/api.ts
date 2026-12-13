@@ -45,6 +45,7 @@ export type LibraryAsset = { id: string; kind: string; mime: string; sizeBytes: 
 export type BillingPlan = {
   id: string; name: string; description: string | null; currency: string; price_amount: number; credits_per_period: number;
   period_days: number; active: boolean; display_features: string[] | null; sort_order: number; paddleAvailable: boolean; payproAvailable: boolean;
+  tier?: 'FREE' | 'PRO' | 'ELITE'; cycle?: string; prices?: { currency: string; amount: number; provider: string }[];
 };
 export type Subscription = Record<string, unknown> & { id: string; status?: string; provider?: string };
 
