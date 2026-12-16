@@ -22,7 +22,7 @@ export const api = new ApiClient({
 });
 
 export const meApi = {
-  get: () => api.get<Me>('/api/me'),
+  get: () => api.get<Me>('/api/me', { retries: 0, timeoutMs: 4500 }),
   features: () => api.get<{ features: UserFeature[] }>('/api/features').then((r) => r.features),
   models: () => api.get<ModelsResponse>('/api/models'),
 };

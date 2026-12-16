@@ -2,7 +2,12 @@
 export type Plan = 'free' | 'pro' | 'elite';
 export type Tier = 'free' | 'pro' | 'elite';
 
-export type Me = { id: string; email: string | null; name: string | null; plan: Plan; credits: number; isAdmin: boolean; preferredModel: string | null };
+export type Me = {
+  // Older servers omit these fields. Never infer ad permission from plan alone.
+  adEligible?: boolean;
+  adVerifiedAt?: number | null;
+  id: string; email: string | null; name: string | null; plan: Plan; credits: number; isAdmin: boolean; preferredModel: string | null;
+};
 
 export type ModelInfo = {
   id: string; name: string; provider: string; context: number;
