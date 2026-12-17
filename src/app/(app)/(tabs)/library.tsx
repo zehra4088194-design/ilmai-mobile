@@ -50,7 +50,7 @@ export default function Library() {
       </View>
       {lib.loading && !lib.data ? <ActivityIndicator color={colors.primary} /> : (
         <FlatList data={lib.data ?? []} keyExtractor={(a) => a.id} refreshing={lib.loading} onRefresh={lib.reload} contentContainerStyle={{ paddingHorizontal: 8, flexGrow: 1 }}
-          ListEmptyComponent={!lib.error ? <EmptyState icon="folder-open-outline" title="Nothing here yet" message="Files you upload or generate appear in your library." /> : null}
+          ListEmptyComponent={!lib.error ? <EmptyState icon="folder-open-outline" title="Nothing here yet" message="Files you upload or generate appear in your library." /> : undefined}
           renderItem={({ item }) => (
             <ListRow title={item.name} subtitle={`${item.kind} · ${size(item.sizeBytes)} · ${new Date(item.createdAt).toLocaleDateString()}`}
               leading={<Ionicons name={ICON[item.kind] ?? 'document-outline'} size={24} color={colors.primary} />}
