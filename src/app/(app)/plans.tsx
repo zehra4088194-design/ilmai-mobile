@@ -12,11 +12,16 @@ import { fmtDate, fmtNum } from '@/utils/format';
 
 /** Shared entitlements; the direct APK may open existing web checkout. No Play billing is simulated. */
 export default function Plans() {
+  const { session } = useAuth();
+  return session ? <PlansAccount key={session.user.id} /> : null;
+}
+
+function PlansAccount() {
   const { colors } = useTheme();
   const { me, refreshMe, session } = useAuth();
   const plans = useAsync(() => billingApi.plans());
-  const subscriptions = useAsync(() => billingApi.subscriptions());
-  const usage = useAsync(() => usageApi.get(30, 1));
+  const subscriptions = useAsync(() => billingApi.subscriptions(), me?.plan ?? '');
+  const usage = useAsync(() => usageApi.get(30, 1), `${me?.plan ?? ''}:${me?.credits ?? ''}`);
   const [linkError, setLinkError] = useState<string | null>(null);
   const { reload: reloadPlans } = plans;
   const { reload: reloadSubscriptions } = subscriptions;
@@ -29,7 +34,7 @@ export default function Plans() {
 
   const openCheckout = async () => {
     setLinkError(null);
-    try { await Linking.openURL(`${env.siteUrl}/plans`); }
+    try { await Linking.openURL(`${env.siteUrl}/pricing`); }
     catch (error) { setLinkError(toMessage(error)); }
   };
 
@@ -68,17 +73,17 @@ export default function Plans() {
         {(plans.data ?? []).map((p) => (
           <Card key={p.id} style={{ gap: 6 }}>
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-              <Text variant="heading" style={{ flex: 1 }}>{p.name}</Text>
-              {env.allowWebCheckout ? <Text variant="label">{p.price_amount} {p.currency}{p.period_days ? ` / ${p.period_days}d` : ''}</Text> : null}
+              <Text variant="heading" style={{ flex: 1 }}>{p.name}{p.cycle === 'monthly' ? ' · Monthly' : p.cycle === 'annual' ? ' · Yearly' : ''}</Text>
             </View>
+            {env.allowWebCheckout ? (p.prices ?? []).map((price, i) => <Text key={`${price.currency}-${price.provider}-${i}`} variant="label">{price.amount} {price.currency}{p.period_days && p.tier !== 'FREE' ? ` / ${p.period_days}d` : ''}</Text>) : null}
             {p.description ? <Text muted>{p.description}</Text> : null}
             <Text variant="caption" muted>{fmtNum(p.credits_per_period)} credits per period</Text>
             {(p.display_features ?? []).map((f) => <Text key={f} variant="caption">• {f}</Text>)}
-            {env.allowWebCheckout && p.id !== 'free' ? <Text variant="caption" muted>{[p.paddleAvailable ? 'Paddle' : '', p.payproAvailable ? 'JazzCash / Easypaisa' : ''].filter(Boolean).join(' · ') || 'Online payment currently unavailable for this plan.'}</Text> : null}
+            {env.allowWebCheckout && p.tier !== 'FREE' ? <Text variant="caption" muted>{[p.paddleAvailable ? 'Paddle' : '', p.payproAvailable ? 'JazzCash / Easypaisa' : ''].filter(Boolean).join(' · ') || 'Online payment currently unavailable for this plan.'}</Text> : null}
           </Card>
         ))}
         {env.allowWebCheckout ? <>
-          <Button title="Manage subscription on ilmai.online" fullWidth onPress={() => void openCheckout()} />
+          <Button title="Manage subscription on the web" fullWidth onPress={() => void openCheckout()} />
           <Text variant="caption" muted style={{ textAlign: 'center' }}>Use the same Ilm AI account in your browser. Credits and plans update here after server-confirmed payment. Return and refresh your account to see the change.</Text>
           {linkError ? <ErrorBanner message={linkError} /> : null}
         </> : <Text variant="caption" muted style={{ textAlign: 'center' }}>This app uses your existing Ilm AI account and its verified subscription. Purchases are not available in this build.</Text>}

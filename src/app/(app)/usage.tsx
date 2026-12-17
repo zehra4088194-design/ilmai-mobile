@@ -1,5 +1,6 @@
 import { ActivityIndicator, FlatList, View } from 'react-native';
 import { Badge, Card, EmptyState, ErrorBanner, Screen, Text } from '@/components';
+import { useAuth } from '@/features/auth/AuthProvider';
 import { useAsync } from '@/hooks/useAsync';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { usageApi } from '@/services/api';
@@ -12,8 +13,13 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
 
 /** The website's Usage page: 30-day totals, plan vs wallet credits, and recent activity. */
 export default function Usage() {
+  const { session } = useAuth();
+  return session ? <UsageAccount key={session.user.id} /> : null;
+}
+function UsageAccount() {
   const { colors } = useTheme();
-  const usage = useAsync(() => usageApi.get(30));
+  const { me } = useAuth();
+  const usage = useAsync(() => usageApi.get(30), `${me?.plan ?? ''}:${me?.credits ?? ''}`);
   useRefreshOnFocus(usage.reload);
   const d = usage.data;
   return (
@@ -27,7 +33,7 @@ export default function Usage() {
                 <Stat label="Credits used" value={fmtNum(d.totals.credits)} />
                 <Stat label="Tokens processed" value={fmtNum(d.totals.tokens)} />
                 <Stat label="Provider cost" value={fmtUsd(d.totals.costUsd)} sub={d.totals.hasPkrSnapshot ? `≈ Rs. ${d.totals.costPkr.toFixed(2)}` : undefined} />
-                <Stat label="Available credits" value={fmtNum(d.balances.total)} sub={`Plan ${fmtNum(d.balances.plan)} · Wallet ${fmtNum(d.balances.wallet)}`} />
+                <Stat label="Available credits" value={fmtNum(me?.credits ?? d.balances.total)} sub={`Plan ${fmtNum(d.balances.plan)} · Wallet ${fmtNum(d.balances.wallet)}`} />
               </View>
               {d.balances.periodEnd ? <Text variant="caption" muted>Your {d.balances.planId.toUpperCase()} allowance refreshes on {fmtDate(d.balances.periodEnd)}. Plan credits are used before wallet credits.</Text> : null}
               {usage.error ? <ErrorBanner message={usage.error} onRetry={usage.reload} /> : null}

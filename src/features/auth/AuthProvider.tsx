@@ -29,16 +29,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const userId = session?.user.id;
   const requestVersion = useRef(0);
+  const pending = useRef<{ id: string; promise: Promise<void> } | null>(null);
   const refreshMe = useCallback(async () => {
     if (!userId) return;
+    if (pending.current?.id === userId) return pending.current.promise;
     const version = ++requestVersion.current;
-    try {
-      const profile = await meApi.get();
-      if (version === requestVersion.current && profile.id === userId) setMe(profile);
-    } catch {
-      // Keep the last verified account snapshot during transient failures.
-      // Billing screens fetch their own server data and surface refresh errors.
-    }
+    const promise = (async () => {
+      try {
+        const profile = await meApi.get();
+        if (version === requestVersion.current && profile.id === userId) setMe(profile);
+      } catch {
+        // Keep the last verified account snapshot during transient failures.
+        // Server still authorizes every usage and payment action independently.
+      }
+    })();
+    pending.current = { id: userId, promise };
+    try { await promise; }
+    finally { if (pending.current?.promise === promise) pending.current = null; }
   }, [userId]);
 
   // Restore the encrypted Supabase session and keep refresh-token rotation tied to app state.
@@ -66,14 +73,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!userId) return undefined;
-    const version = ++requestVersion.current;
-    void meApi.get().then((profile) => {
-      if (version === requestVersion.current && profile.id === userId) setMe(profile);
-    }).catch(() => undefined);
+    // Foreground refresh only, with coalesced requests. Do not change balances on the client.
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const stop = () => { if (timer !== undefined) clearInterval(timer); timer = undefined; };
+    const start = () => {
+      stop();
+      void refreshMe();
+      timer = setInterval(() => { void refreshMe(); }, 5000);
+    };
+    if (AppState.currentState === 'active') start();
     const listener = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void refreshMe();
+      if (state === 'active') start(); else stop();
     });
-    return () => { requestVersion.current += 1; listener.remove(); };
+    return () => { requestVersion.current += 1; pending.current = null; stop(); listener.remove(); };
   }, [userId, refreshMe]);
 
   const signIn = useCallback(async (email: string, password: string) => {

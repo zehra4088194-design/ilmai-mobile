@@ -3,6 +3,7 @@ import { Alert, Linking, Pressable, ScrollView, View } from 'react-native';
 import * as Speech from 'expo-speech';
 import { Button, Card, Chip, ErrorBanner, ListRow, Screen, Text, TextField } from '@/components';
 import { env } from '@/config/env';
+import { AdsPrivacyOptions } from '@/features/ads/AdvertisementBanner';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { loadVoicePrefs, saveVoicePrefs } from '@/features/voice/voicePrefs';
 import { profileApi } from '@/services/profile';
@@ -141,6 +142,7 @@ export default function Settings() {
           {usage.data.rows.length ? usage.data.rows.map((row) => <ListRow key={row.id} title={row.model || row.kind} subtitle={`${row.kind} · −${fmtNum(row.credits)} credits · ${fmtDate(row.createdAt)}`} />) : <Text muted>Nothing yet.</Text>}
         </Section> : null}
         <Section title="Legal & support">
+          <AdsPrivacyOptions />
           <View>{LEGAL.map(([title, path]) => <ListRow key={path} title={title} onPress={() => void Linking.openURL(`${env.siteUrl}${path}`)} />)}</View>
         </Section>
       </ScrollView>

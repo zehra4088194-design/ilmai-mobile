@@ -26,7 +26,8 @@
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.SYSTEM_ALERT_WINDOW"
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "com.google.android.gms.permission.AD_ID"
       ]
     },
     "plugins": [
@@ -59,6 +60,15 @@
           "androidSpeechServicePackages": [
             "com.google.android.googlequicksearchbox"
           ]
+        }
+      ],
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-7129832902167595~2187704582",
+          "iosAppId": "ca-app-pub-3940256099942544~1458002511",
+          "androidSdk": "classic",
+          "delayAppMeasurementInit": true
         }
       ]
     ],
