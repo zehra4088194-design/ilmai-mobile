@@ -8,14 +8,16 @@ import { meApi } from '@/services/api';
 import type { Me } from '@/types/api';
 import { createAccountRefresh } from './accountRefresh';
 import { completeAuthRedirect } from './authRedirect';
+import { useNativeVerification } from './NativeVerification';
 
 // Completes any in-flight browser auth session when the app is opened by a deep link.
-WebBrowser.maybeCompleteAuthSession();
+// The browser callback is also handled by the dedicated route on native platforms.
+try { WebBrowser.maybeCompleteAuthSession(); } catch { /* browser sessions are optional at startup */ }
 
 type AuthValue = {
   session: Session | null; me: Me | null; loading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  signInWithGoogle: () => Promise<void>;
+  signInWithGoogle: (mode?: 'login' | 'signup') => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<{ needsConfirmation: boolean }>;
   resetPassword: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -27,6 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
+  const { request: verify, dialog: verificationDialog } = useNativeVerification();
 
   const userId = session?.user.id;
   const [account] = useState(() => createAccountRefresh(meApi.get, setMe));
@@ -80,11 +83,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [userId, refreshMe]);
 
   const signIn = useCallback(async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    const token = await verify('login');
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password, options: token ? { captchaToken: token } : undefined });
     if (error) throw error;
-  }, []);
+  }, [verify]);
 
-  const signInWithGoogle = useCallback(async () => {
+  const signInWithGoogle = useCallback(async (mode: 'login' | 'signup' = 'login') => {
+    await verify(mode, 'google');
     const redirectTo = Linking.createURL('auth/callback') || 'ilmai://auth/callback';
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
@@ -98,26 +103,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (result.type !== 'success' || !result.url) throw new Error('Google sign-in did not return to Ilm AI. Please try again.');
     const nextSession = await completeAuthRedirect(result.url);
     if (!nextSession) throw new Error('Google sign-in finished without a session. Please try again.');
-  }, []);
+  }, [verify]);
 
   const signUp = useCallback(async (name: string, email: string, password: string) => {
+    const token = await verify('signup');
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(), password,
       options: {
         data: { full_name: name.trim() },
         emailRedirectTo: Linking.createURL('auth/callback'),
+        ...(token ? { captchaToken: token } : {}),
       },
     });
     if (error) throw error;
     return { needsConfirmation: !data.session };
-  }, []);
+  }, [verify]);
 
   const resetPassword = useCallback(async (email: string) => {
+    const token = await verify('password_reset');
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
       redirectTo: Linking.createURL('auth/reset-password'),
+      ...(token ? { captchaToken: token } : {}),
     });
     if (error) throw error;
-  }, []);
+  }, [verify]);
 
   const signOut = useCallback(async () => {
     account.invalidate();
@@ -129,7 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     session, me: me && session?.user.id === me.id ? me : null, loading, refreshMe,
     signIn, signInWithGoogle, signUp, resetPassword, signOut,
   }), [session, me, loading, refreshMe, signIn, signInWithGoogle, signUp, resetPassword, signOut]);
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={value}>{children}{verificationDialog}</Ctx.Provider>;
 }
 
 export function useAuth(): AuthValue {

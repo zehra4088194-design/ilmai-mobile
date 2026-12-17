@@ -48,7 +48,8 @@ function CustomColor({ label, current, onApply }: { label: string; current: stri
 /** Website Settings parity: profile name, appearance (synced with the account), voice, account and legal links. */
 export default function Settings() {
   const { appearance: a, setAppearance } = useTheme();
-  const { me, signOut, refreshMe } = useAuth();
+  const { session, me, signOut, refreshMe, resetPassword } = useAuth();
+  const [sendingReset, setSendingReset] = useState(false);
   const [edited, setName] = useState<string | null>(null);
   const name = edited ?? me?.name ?? '';
   const [saving, setSaving] = useState(false);
@@ -68,7 +69,7 @@ export default function Settings() {
 
   const saveName = async () => {
     setSaving(true); setNote(null);
-    try { await profileApi.updateName(name); await refreshMe(); setNote('Name saved.'); } catch (e) { setNote(toMessage(e)); } finally { setSaving(false); }
+    try { await profileApi.updateName(name, session?.user.id); await refreshMe(); setNote('Name saved.'); } catch (e) { setNote(toMessage(e)); } finally { setSaving(false); }
   };
 
   return (
@@ -135,8 +136,16 @@ export default function Settings() {
 
         <Section title="Account">
           <Card><Text>{me?.email ?? '—'}</Text><Text variant="caption" muted>Plan: {me?.plan ?? '—'}</Text></Card>
+          <Button title="Change password" variant="outline" disabled={sendingReset || !session?.user.email} onPress={() => {
+            const email = session?.user.email;
+            if (!email) return;
+            Alert.alert('Change password', 'Send a secure password reset link to your account email?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Send email', onPress: () => {
+              setSendingReset(true);
+              void resetPassword(email).then(() => Alert.alert('Check your email', 'Open the newest reset link on this device to choose your new password.')).catch((e) => Alert.alert('Could not send email', toMessage(e))).finally(() => setSendingReset(false));
+            } }]);
+          }} />
           <ListRow title="Delete account" subtitle="Request permanent deletion of your Ilm AI account and data" onPress={() => { void Linking.openURL(`${env.siteUrl}/delete-account`).catch(() => Alert.alert('Unable to open deletion page', 'Visit https://ilmai.online/delete-account in your browser.')); }} />
-          <Button title="Sign out" variant="outline" onPress={() => Alert.alert('Sign out?', undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: () => void signOut() }])} />
+          <Button title="Sign out" variant="outline" onPress={() => Alert.alert('Sign out?', undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: () => { void signOut().catch((e) => Alert.alert('Could not sign out', toMessage(e))); } }])} />
         </Section>
 
         {usage.data ? <Section title="Recent activity">

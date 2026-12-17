@@ -61,13 +61,20 @@ export const mediaApi = {
   limits: () => api.get<Record<string, unknown>>('/api/media/upload-url'),
   /** 3-step upload contract from the web API: declare -> raw bytes -> finalise. Returns the asset id to pass as `attachmentIds`. */
   async upload(file: PickedFile, signal?: AbortSignal): Promise<string> {
-    const bytes = await new File(file.uri).bytes();
-    const { assetId } = await api.post<{ assetId: string }>('/api/media/upload-url', { mime: file.mimeType, size: bytes.byteLength, name: file.name });
+    const source = new File(file.uri);
+    const size = source.size;
+    if (!Number.isSafeInteger(size) || size <= 0) throw new Error('The selected file is empty or unavailable. Select it again.');
+    // Let the server reject invalid types and oversized files before allocating the file in JS memory.
+    const { assetId, uploadProtocol } = await api.post<{ assetId: string; uploadProtocol?: string }>('/api/media/upload-url', { mime: file.mimeType, size, name: file.name }, { signal });
+    if (uploadProtocol !== 'same-origin-b2-v2' || !/^[0-9a-f-]{36}$/i.test(assetId)) throw new Error('The file upload server needs an update. Please retry after the latest Online deployment.');
+    const bytes = await source.bytes();
+    if (bytes.byteLength !== size) throw new Error('The selected file changed while uploading. Select it again.');
     await api.postBytes(`/api/media/${assetId}/upload`, bytes, file.mimeType, { signal });
     await api.patch(`/api/media/${assetId}`, {});
     return assetId;
   },
   signedUrl: (id: string) => api.get<MediaAsset>(`/api/media/${id}`),
+  remove: (id: string) => api.delete<{ ok: true }>(`/api/media/${id}`),
 };
 
 export const projectsApi = {

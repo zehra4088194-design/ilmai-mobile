@@ -27,7 +27,7 @@ export default function ResetPassword() {
     const prepare = async () => {
       try {
         if (providerError) throw new Error(providerError);
-        const url = await Linking.getInitialURL();
+        const url = Linking.getLinkingURL() ?? await Linking.getInitialURL();
         const session = code
           ? await completeAuthRedirect(`ilmai://auth/reset-password?code=${encodeURIComponent(code)}`)
           : url ? await completeAuthRedirect(url) : null;
