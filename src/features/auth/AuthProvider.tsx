@@ -10,7 +10,8 @@ import { createAccountRefresh } from './accountRefresh';
 import { completeAuthRedirect } from './authRedirect';
 
 // Completes any in-flight browser auth session when the app is opened by a deep link.
-WebBrowser.maybeCompleteAuthSession();
+// The browser callback is also handled by the dedicated route on native platforms.
+try { WebBrowser.maybeCompleteAuthSession(); } catch { /* browser sessions are optional at startup */ }
 
 type AuthValue = {
   session: Session | null; me: Me | null; loading: boolean;

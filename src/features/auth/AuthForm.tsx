@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Button, Logo, Screen, Text } from '@/components';
 import { ErrorBanner } from '@/components/ErrorBanner';
@@ -21,11 +21,13 @@ export function AuthShell({ title, subtitle, children, error, info, footer }: { 
 /** Runs an async submit with busy/error state. */
 export function useSubmit() {
   const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const run = async (fn: () => Promise<void>) => {
-    if (busy) return;
+    if (pending.current) return;
+    pending.current = true;
     setBusy(true); setError(null);
-    try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong.'); } finally { setBusy(false); }
+    try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong.'); } finally { pending.current = false; setBusy(false); }
   };
   return { busy, error, run, setError };
 }

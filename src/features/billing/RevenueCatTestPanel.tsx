@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Platform, View } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
-import Purchases, { type PurchasesPackage } from 'react-native-purchases';
+import type { PurchasesPackage } from 'react-native-purchases';
+type PurchasesSdk = typeof import('react-native-purchases')['default'];
 import { Button, Card, ErrorBanner, Text } from '@/components';
 import { useAsync } from '@/hooks/useAsync';
 import { supabase } from '@/services/supabase';
@@ -18,11 +19,13 @@ let queue: Promise<unknown> = Promise.resolve();
 let configured = false;
 let identifiedUser: string | null = null;
 
-function forUser<T>(userId: string, operation: () => Promise<T>): Promise<T> {
+function forUser<T>(userId: string, operation: (purchases: PurchasesSdk) => Promise<T>): Promise<T> {
   const run = queue.then(async () => {
     if (!revenueCatTestEnabled) throw new Error('RevenueCat Test Store requires an Android debug development build and a test SDK key.');
     const { data, error } = await supabase.auth.getSession();
     if (error || data.session?.user.id !== userId) throw new Error('Your account changed. Sign in again before testing a purchase.');
+    // Test Store is disabled in release; never eagerly evaluate its native SDK.
+    const { default: Purchases } = await import('react-native-purchases');
     if (!configured) {
       Purchases.configure({ apiKey, appUserID: userId });
       configured = true;
@@ -33,7 +36,7 @@ function forUser<T>(userId: string, operation: () => Promise<T>): Promise<T> {
     }
     const current = await supabase.auth.getSession();
     if (current.error || current.data.session?.user.id !== userId) throw new Error('Your account changed. Reopen this screen.');
-    return operation();
+    return operation(Purchases);
   });
   queue = run.catch(() => undefined);
   return run;
@@ -47,7 +50,7 @@ export function RevenueCatTestPanel({ userId }: { userId: string }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const catalog = useAsync(() => forUser(userId, async () => {
+  const catalog = useAsync(() => forUser(userId, async (Purchases) => {
     const [offerings, customer] = await Promise.all([Purchases.getOfferings(), Purchases.getCustomerInfo()]);
     return { packages: (offerings.all.default?.availablePackages ?? []).filter(isIlmaiTestPackage), entitlements: selectIlmaiTestEntitlements(Object.keys(customer.entitlements.active)) };
   }), userId);
@@ -56,7 +59,7 @@ export function RevenueCatTestPanel({ userId }: { userId: string }) {
     setBusy(true); setFailure(null); setNote(null);
     try {
       if (!isIlmaiTestPackage(item)) throw new Error('This test product is not part of the ILMAI catalog.');
-      await forUser(userId, () => Purchases.purchasePackage(item));
+      await forUser(userId, (Purchases) => Purchases.purchasePackage(item));
       setNote('Test transaction completed in RevenueCat. No real money was charged and no ILMAI plan or credits were granted.');
       await catalog.reload();
     } catch (error) {

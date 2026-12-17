@@ -4,12 +4,14 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { Button, Screen, Text, Logo } from '@/components';
 import { useTheme } from '@/theme/ThemeProvider';
+import { useAuth } from '@/features/auth/AuthProvider';
 import { completeAuthRedirect } from '@/features/auth/authRedirect';
 
 export default function AuthCallback() {
   const params = useLocalSearchParams<{ code?: string | string[]; error?: string | string[]; error_description?: string | string[] }>();
   const router = useRouter();
   const { colors } = useTheme();
+  const { session } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(true);
   const code = Array.isArray(params.code) ? params.code[0] : params.code;
@@ -21,12 +23,12 @@ export default function AuthCallback() {
     const finish = async () => {
       try {
         if (providerError) throw new Error(providerError);
-        const url = await Linking.getInitialURL();
+        const url = Linking.getLinkingURL() ?? await Linking.getInitialURL();
         const session = code
           ? await completeAuthRedirect(`ilmai://auth/callback?code=${encodeURIComponent(code)}`)
           : url ? await completeAuthRedirect(url) : null;
         if (!session) throw new Error('The confirmation link is incomplete or expired. Open the newest email and try again.');
-        if (alive) router.replace('/(app)/(tabs)');
+        // Wait for the AuthProvider and protected navigator to observe this session.
       } catch (e) {
         if (alive) setError(e instanceof Error ? e.message : 'Could not complete sign-in. Please try again.');
       } finally {
@@ -35,7 +37,11 @@ export default function AuthCallback() {
     };
     void finish();
     return () => { alive = false; };
-  }, [code, providerError, router]);
+  }, [code, providerError]);
+
+  useEffect(() => {
+    if (!working && !error && session) router.replace('/(app)/(tabs)');
+  }, [error, router, session, working]);
 
   return (
     <Screen style={{ alignItems: 'center', justifyContent: 'center', padding: 28 }}>
@@ -43,7 +49,7 @@ export default function AuthCallback() {
       {working ? <><ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} /><Text muted style={{ marginTop: 12 }}>Confirming your Ilm AI account…</Text></> : error ? <>
         <Text variant="title" style={{ marginTop: 20 }}>Confirmation failed</Text>
         <Text muted style={{ textAlign: 'center', marginTop: 8 }}>{error}</Text>
-        <Button title="Back to sign in" onPress={() => router.replace('/(auth)/sign-in')} style={{ marginTop: 20 }} />
+        <Button title="Back to sign in" onPress={() => router.replace(session ? '/(app)/(tabs)' : '/(auth)/sign-in')} style={{ marginTop: 20 }} />
       </> : <Text style={{ marginTop: 20 }}>You are signed in. Opening Ilm AI…</Text>}
     </Screen>
   );

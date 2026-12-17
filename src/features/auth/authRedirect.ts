@@ -1,4 +1,17 @@
+import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/services/supabase';
+
+// Browser completion and the Router callback may both see the same redirect.
+// Share only pending exchanges, without persisting credentials in a second store.
+const pending = new Map<string, Promise<Session | null>>();
+
+function singleFlight(key: string, operation: () => Promise<Session | null>) {
+  const existing = pending.get(key);
+  if (existing) return existing;
+  const request = operation().finally(() => pending.delete(key));
+  pending.set(key, request);
+  return request;
+}
 
 /**
  * Completes a Supabase PKCE or implicit callback URL returned by Google OAuth, email
@@ -17,19 +30,19 @@ export async function completeAuthRedirect(url: string) {
   if (authError) throw new Error(authError.replace(/\+/g, ' '));
 
   const code = value('code');
-  if (code) {
+  if (code) return singleFlight('code:' + code, async () => {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (error) throw error;
     return data.session;
-  }
+  });
 
   const accessToken = value('access_token');
   const refreshToken = value('refresh_token');
-  if (accessToken && refreshToken) {
+  if (accessToken && refreshToken) return singleFlight('token:' + accessToken + ':' + refreshToken, async () => {
     const { data, error } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
     if (error) throw error;
     return data.session;
-  }
+  });
 
   return null;
 }

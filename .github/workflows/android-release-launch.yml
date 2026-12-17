@@ -1,7 +1,7 @@
 name: Android release launch
 on:
   push:
-    branches: [review/android-release-stability, main]
+    branches: [review/android-release-stability, review/online-release-fixes, main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -32,6 +32,8 @@ jobs:
           java-version: '17'
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
+      - name: Verify shared API configuration
+        run: node scripts/verify-shared-backend.mjs
       - name: Generate Android project
         run: npx expo prebuild --platform android --no-install
       - name: Compile release APK (CI test signature only)
