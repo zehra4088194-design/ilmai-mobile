@@ -44,7 +44,7 @@ Chat flow (matches web): `POST /api/conversations[/:id/messages]` → one `POST 
 7. **Payments:** account and plan state are read-only; checkout opens the website. Google Play Billing / policy treatment of digital goods is a product/legal decision and is not simulated.
 8. **Message editing:** there is no message-edit endpoint. Native voice dictation is not implemented; the browser's Web Speech API is not a native Android API.
 9. **Web search:** the backend currently exposes a `web_search` feature flag but its chat API has no native request field/contract to invoke search. The mobile app does not show a fake no-op switch.
-10. **Math rendering:** full KaTeX/LaTeX rendering is not yet implemented natively; the existing chat renderer does not claim to have browser KaTeX parity.
+10. **Math rendering:** finished answers with formulas are typeset with KaTeX in a WebView (`MathMarkdown`); the stylesheet loads from jsDelivr. Needs a device test.
 11. **Push notifications:** not configured; no notification permission is requested.
 12. Folder rename/colour editing, archived-chat view, onboarding screens and Noto Nastaliq Urdu font remain future UX work.
 
