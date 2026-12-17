@@ -135,6 +135,7 @@ export default function Settings() {
 
         <Section title="Account">
           <Card><Text>{me?.email ?? '—'}</Text><Text variant="caption" muted>Plan: {me?.plan ?? '—'}</Text></Card>
+          <ListRow title="Delete account" subtitle="Request permanent deletion of your Ilm AI account and data" onPress={() => { void Linking.openURL(`${env.siteUrl}/delete-account`).catch(() => Alert.alert('Unable to open deletion page', 'Visit https://ilmai.online/delete-account in your browser.')); }} />
           <Button title="Sign out" variant="outline" onPress={() => Alert.alert('Sign out?', undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: () => void signOut() }])} />
         </Section>
 
