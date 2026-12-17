@@ -1,6 +1,7 @@
 import { ActivityIndicator, FlatList, View } from 'react-native';
 import { Badge, Card, EmptyState, ErrorBanner, Screen, Text } from '@/components';
 import { useAsync } from '@/hooks/useAsync';
+import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { usageApi } from '@/services/api';
 import { useTheme } from '@/theme/ThemeProvider';
 import { fmtDate, fmtNum, fmtUsd } from '@/utils/format';
@@ -13,6 +14,7 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
 export default function Usage() {
   const { colors } = useTheme();
   const usage = useAsync(() => usageApi.get(30));
+  useRefreshOnFocus(usage.reload);
   const d = usage.data;
   return (
     <Screen edges={[]}>

@@ -1,6 +1,7 @@
 import { ActivityIndicator, FlatList, View } from 'react-native';
 import { Badge, Card, EmptyState, ErrorBanner, Screen, Text } from '@/components';
 import { useAsync } from '@/hooks/useAsync';
+import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { billingApi } from '@/services/api';
 import { useTheme } from '@/theme/ThemeProvider';
 import { fmtDate } from '@/utils/format';
@@ -9,6 +10,7 @@ import { fmtDate } from '@/utils/format';
 export default function Payments() {
   const { colors } = useTheme();
   const pay = useAsync(() => billingApi.payments());
+  useRefreshOnFocus(pay.reload);
   return (
     <Screen edges={[]}>
       {pay.loading && !pay.data ? <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} /> : (

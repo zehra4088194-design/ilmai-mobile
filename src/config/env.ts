@@ -19,5 +19,7 @@ export const env = {
   supabasePublishableKey,
   /** Website origin used for "open on the web" actions (checkout, tools not yet native). */
   siteUrl,
+  /** Opt in only for APKs distributed outside app stores; production defaults to account access only. */
+  allowWebCheckout: process.env.EXPO_PUBLIC_BILLING_MODE === 'direct',
   isConfigured: Boolean(apiBaseUrl && supabaseUrl && supabasePublishableKey),
 } as const;

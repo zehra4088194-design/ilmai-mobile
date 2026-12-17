@@ -1,33 +1,87 @@
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, Linking, ScrollView, View } from 'react-native';
-import { Button, Card, EmptyState, ErrorBanner, Screen, Text } from '@/components';
+import { Badge, Button, Card, EmptyState, ErrorBanner, Screen, Text } from '@/components';
 import { env } from '@/config/env';
 import { useAuth } from '@/features/auth/AuthProvider';
+import { RevenueCatTestPanel, revenueCatTestEnabled } from '@/features/billing/RevenueCatTestPanel';
 import { useAsync } from '@/hooks/useAsync';
-import { billingApi } from '@/services/api';
+import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
+import { billingApi, toMessage, usageApi } from '@/services/api';
 import { useTheme } from '@/theme/ThemeProvider';
+import { fmtDate, fmtNum } from '@/utils/format';
 
-/** Read-only plans/credits. Purchasing happens on the website (no in-app payments are simulated). */
+/** Shared entitlements; the direct APK may open existing web checkout. No Play billing is simulated. */
 export default function Plans() {
   const { colors } = useTheme();
-  const { me } = useAuth();
+  const { me, refreshMe, session } = useAuth();
   const plans = useAsync(() => billingApi.plans());
+  const subscriptions = useAsync(() => billingApi.subscriptions());
+  const usage = useAsync(() => usageApi.get(30, 1));
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const { reload: reloadPlans } = plans;
+  const { reload: reloadSubscriptions } = subscriptions;
+  const { reload: reloadUsage } = usage;
+  const refresh = useCallback(async () => {
+    await Promise.all([refreshMe(), reloadPlans(), reloadSubscriptions(), reloadUsage()]);
+  }, [refreshMe, reloadPlans, reloadSubscriptions, reloadUsage]);
+  useRefreshOnFocus(refresh);
+  const loading = plans.loading || subscriptions.loading || usage.loading;
+
+  const openCheckout = async () => {
+    setLinkError(null);
+    try { await Linking.openURL(`${env.siteUrl}/plans`); }
+    catch (error) { setLinkError(toMessage(error)); }
+  };
+
   return (
     <Screen edges={[]}>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
-        <Card><Text variant="label" muted>Current plan</Text><Text variant="heading">{me ? me.plan.toUpperCase() : '—'} · {me?.credits.toLocaleString() ?? '—'} credits</Text></Card>
-        {plans.loading ? <ActivityIndicator color={colors.primary} /> : null}
-        {plans.error ? <ErrorBanner message={plans.error} onRetry={plans.reload} /> : null}
+        <Card style={{ gap: 8 }}>
+          <Text variant="label" muted>Current plan</Text>
+          <Text variant="heading">{me ? me.plan.toUpperCase() : '—'} · {me ? fmtNum(me.credits) : '—'} credits</Text>
+          {usage.data ? <>
+            <Text>Plan credits: {fmtNum(usage.data.balances.plan)}</Text>
+            <Text>Wallet credits: {fmtNum(usage.data.balances.wallet)}</Text>
+            {usage.data.balances.periodEnd ? <Text variant="caption" muted>Plan allowance expires {fmtDate(usage.data.balances.periodEnd)}</Text> : null}
+          </> : null}
+          <Button title="Refresh account" variant="outline" loading={loading} onPress={() => void refresh()} />
+          {usage.error ? <ErrorBanner message={usage.error} onRetry={reloadUsage} /> : null}
+        </Card>
+        {revenueCatTestEnabled && session ? <RevenueCatTestPanel key={session.user.id} userId={session.user.id} /> : null}
+        <Text variant="heading">Your subscriptions</Text>
+        {subscriptions.error ? <ErrorBanner message={subscriptions.error} onRetry={reloadSubscriptions} /> : null}
+        {!subscriptions.loading && !subscriptions.error && !subscriptions.data?.length ? <Text muted>No subscriptions recorded.</Text> : null}
+        {(subscriptions.data ?? []).map((s) => (
+          <Card key={s.id} style={{ gap: 4 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text variant="heading" style={{ flex: 1 }}>{typeof s.plan_id === 'string' ? s.plan_id.toUpperCase() : 'Subscription'}</Text>
+              <Badge label={s.status ?? 'Unknown'} />
+            </View>
+            {s.provider ? <Text muted>{s.provider}</Text> : null}
+            {typeof s.current_period_end === 'string' ? <Text variant="caption" muted>{s.cancel_at_period_end === true ? 'Ends' : 'Current period ends'} {fmtDate(s.current_period_end)}</Text> : null}
+          </Card>
+        ))}
+        {loading ? <ActivityIndicator color={colors.primary} /> : null}
+        <Text variant="heading">Plan features</Text>
+        {plans.error ? <ErrorBanner message={plans.error} onRetry={reloadPlans} /> : null}
         {!plans.loading && !plans.error && !plans.data?.length ? <EmptyState title="No plans available" /> : null}
         {(plans.data ?? []).map((p) => (
           <Card key={p.id} style={{ gap: 6 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}><Text variant="heading" style={{ flex: 1 }}>{p.name}</Text><Text variant="label">{p.price_amount} {p.currency}{p.period_days ? ` / ${p.period_days}d` : ''}</Text></View>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+              <Text variant="heading" style={{ flex: 1 }}>{p.name}</Text>
+              {env.allowWebCheckout ? <Text variant="label">{p.price_amount} {p.currency}{p.period_days ? ` / ${p.period_days}d` : ''}</Text> : null}
+            </View>
             {p.description ? <Text muted>{p.description}</Text> : null}
-            <Text variant="caption" muted>{p.credits_per_period.toLocaleString()} credits per period</Text>
+            <Text variant="caption" muted>{fmtNum(p.credits_per_period)} credits per period</Text>
             {(p.display_features ?? []).map((f) => <Text key={f} variant="caption">• {f}</Text>)}
+            {env.allowWebCheckout && p.id !== 'free' ? <Text variant="caption" muted>{[p.paddleAvailable ? 'Paddle' : '', p.payproAvailable ? 'JazzCash / Easypaisa' : ''].filter(Boolean).join(' · ') || 'Online payment currently unavailable for this plan.'}</Text> : null}
           </Card>
         ))}
-        <Button title="Manage subscription on ilmai.online" fullWidth onPress={() => void Linking.openURL(`${env.siteUrl}/plans`)} />
-        <Text variant="caption" muted style={{ textAlign: 'center' }}>In-app purchase is not available yet; checkout happens on the website.</Text>
+        {env.allowWebCheckout ? <>
+          <Button title="Manage subscription on ilmai.online" fullWidth onPress={() => void openCheckout()} />
+          <Text variant="caption" muted style={{ textAlign: 'center' }}>Use the same Ilm AI account in your browser. Credits and plans update here after server-confirmed payment. Return and refresh your account to see the change.</Text>
+          {linkError ? <ErrorBanner message={linkError} /> : null}
+        </> : <Text variant="caption" muted style={{ textAlign: 'center' }}>This app uses your existing Ilm AI account and its verified subscription. Purchases are not available in this build.</Text>}
       </ScrollView>
     </Screen>
   );

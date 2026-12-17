@@ -68,3 +68,21 @@ Added: Settings (profile name, appearance synced to `profiles.preferences.appear
 Backend: apply `docs/backend-patches/web-usage-api.patch` to the web repo (`git am`) and deploy before using the Usage screen.
 Needs a native rebuild (new modules: expo-speech, expo-speech-recognition; RECORD_AUDIO is now allowed in app.json).
 Not built: admin panel, KaTeX math rendering, in-app checkout, native Turnstile CAPTCHA, push notifications, realtime voice-call mode.
+
+## Current native parity changes
+
+Compared current website main and mobile main, not the original audit snapshot. This change adds the four website Photo Studio templates, live admin image/video templates from the existing public /api/creatives contract, feature visibility in Studios, custom accent/heading colours, monochrome/reset/preview controls, current website heading presets, and Settings credit balances/recent activity using the existing authenticated /api/usage route. The usage route and Bearer auth are already present on website main; production deployment and credentials still need device validation. No schema, auth policy, backend or dependency changes.
+
+The existing green CI is for the previous mobile main commit; this change needs its own CI and real Android smoke test. Remaining gaps include native admin screens, full math rendering, billing integration subject to Play policy, native CAPTCHA if required, production OAuth/reset redirect configuration, and a signed Android build. Do not claim complete feature/visual parity until the outstanding items and device tests are verified.
+
+## Owner scope and billing update
+
+Owner explicitly keeps the admin panel web-only; it is not a mobile parity requirement. Direct-distribution APK profiles keep web checkout; production AAB defaults to account access only until Play Billing or an approved alternative is implemented. The same server-verified entitlements, subscriptions and payment history are displayed in all builds. Added account refresh on foreground, billing/usage/settings refresh on focus/foreground, manual refresh, same-account browser guidance, and an account-ID guard for the displayed profile. No changes to payment settlement, provider settings, Supabase schema, or backend authorization. Actual payment, OAuth and Android testing still require a test account/device and configured live services.
+
+## RevenueCat test preparation
+
+Owner supplied a Test Store public SDK key; kept out of the public repo. Prepared a native test panel and one-command installer (docs/REVENUECAT_TEST.md). The installer must run where npm is reachable, then validate typecheck, ESLint and Android build; SDK is not installed by this preparation commit. Test Store cannot change production plans/credits. Fixed the previous account-refresh ESLint error by keeping initial profile state updates inside a promise callback. New CI pending. No backend or database changes.
+
+## Permanent SDK integration
+
+Installed the real RevenueCat dependency and compatible Expo development client via GitHub Actions run 47862381185. Committed the actual generated package/lock delta and moved the tested panel into the normal app source tree. The optional installer has been removed; npm ci now installs the SDK. Debug Test Store uses only the two owner-defined package/product pairs. No live credits are granted. Native debug compilation and actual device/RevenueCat test still need verification. The original mobile default Supabase project reference is not among the two currently connected Supabase projects; verify the deployed website's public configuration before claiming same-account production compatibility. No database configuration was changed based on this discrepancy.
