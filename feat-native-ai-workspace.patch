@@ -1,0 +1,2073 @@
+From efa641dec04a85e929ccd454b42fdc8ddd83653c Mon Sep 17 00:00:00 2001
+From: Ilm AI Dev <dev@ilmai.online>
+Date: Mon, 30 Nov 2026 10:34:15 +0000
+Subject: [PATCH] feat(mobile): integrate persistent AI workspace
+
+---
+ README.md                                  |   4 +
+ __tests__/ndjson.test.ts                   |  39 +++
+ __tests__/workspaceApi.test.ts             | 153 +++++++++++
+ __tests__/workspaceLogic.test.ts           | 134 +++++++++
+ __tests__/workspaceSessions.test.ts        | 299 +++++++++++++++++++++
+ docs/AI_WORKSPACE_MOBILE.md                |  20 ++
+ package-lock.json                          |  27 ++
+ package.json                               |   1 +
+ src/app/(app)/_layout.tsx                  |   1 +
+ src/app/(app)/workspace/[id].tsx           |   5 +
+ src/features/chat/ChatScreen.tsx           |  12 +-
+ src/features/chat/useChatSession.ts        |   4 +-
+ src/features/workspace/AiTab.tsx           |  86 ++++++
+ src/features/workspace/EditorTab.tsx       |  43 +++
+ src/features/workspace/FilesTab.tsx        | 131 +++++++++
+ src/features/workspace/PreviewTab.tsx      |  52 ++++
+ src/features/workspace/TerminalTab.tsx     |  69 +++++
+ src/features/workspace/WorkspaceScreen.tsx | 207 ++++++++++++++
+ src/features/workspace/sessions.ts         | 224 +++++++++++++++
+ src/features/workspace/store.ts            |  15 ++
+ src/features/workspace/ui.tsx              |   2 +
+ src/features/workspace/workspaceLogic.ts   | 151 +++++++++++
+ src/services/api/index.ts                  |  44 +++
+ src/types/workspace.ts                     |  32 +++
+ src/utils/history.ts                       |   4 +
+ src/utils/ndjson.ts                        |  21 ++
+ 26 files changed, 1777 insertions(+), 3 deletions(-)
+ create mode 100644 __tests__/ndjson.test.ts
+ create mode 100644 __tests__/workspaceApi.test.ts
+ create mode 100644 __tests__/workspaceLogic.test.ts
+ create mode 100644 __tests__/workspaceSessions.test.ts
+ create mode 100644 docs/AI_WORKSPACE_MOBILE.md
+ create mode 100644 src/app/(app)/workspace/[id].tsx
+ create mode 100644 src/features/workspace/AiTab.tsx
+ create mode 100644 src/features/workspace/EditorTab.tsx
+ create mode 100644 src/features/workspace/FilesTab.tsx
+ create mode 100644 src/features/workspace/PreviewTab.tsx
+ create mode 100644 src/features/workspace/TerminalTab.tsx
+ create mode 100644 src/features/workspace/WorkspaceScreen.tsx
+ create mode 100644 src/features/workspace/sessions.ts
+ create mode 100644 src/features/workspace/store.ts
+ create mode 100644 src/features/workspace/ui.tsx
+ create mode 100644 src/features/workspace/workspaceLogic.ts
+ create mode 100644 src/types/workspace.ts
+ create mode 100644 src/utils/ndjson.ts
+
+diff --git a/README.md b/README.md
+index 9c3b388..b7cbbd5 100644
+--- a/README.md
++++ b/README.md
+@@ -52,6 +52,10 @@ The mobile app includes native screens for Presentation Builder, Test Studio, We
+ 
+ These are source-code features, not a claim of successful production/device testing. Gamma API credentials, the PDF renderer, website sandbox service and deployed backend Bearer-auth support must be configured server-side as described in `docs/HANDOFF.md`.
+ 
++## AI Workspace
++
++Native Workspace (AI / Terminal / Files / Editor / Preview) over the backend's persistent E2B sandbox: see `docs/AI_WORKSPACE_MOBILE.md`.
++
+ ## Quality gates
+ ```bash
+ npm run typecheck   # tsc --noEmit
+diff --git a/__tests__/ndjson.test.ts b/__tests__/ndjson.test.ts
+new file mode 100644
+index 0000000..b4fe375
+--- /dev/null
++++ b/__tests__/ndjson.test.ts
+@@ -0,0 +1,39 @@
++import { createNdjsonParser } from '@/utils/ndjson';
++
++describe('createNdjsonParser', () => {
++  it('emits one event per complete line and buffers partial lines across chunks', () => {
++    const got: unknown[] = [];
++    const p = createNdjsonParser((e) => got.push(e));
++    p.push('{"type":"assistant","te');
++    expect(got).toHaveLength(0);
++    p.push('xt":"hi"}\n{"type":"done","iterations":1,"hitLimit":false}\n');
++    expect(got).toEqual([{ type: 'assistant', text: 'hi' }, { type: 'done', iterations: 1, hitLimit: false }]);
++  });
++  it('handles several events in one chunk, CRLF and blank lines', () => {
++    const got: unknown[] = [];
++    const p = createNdjsonParser((e) => got.push(e));
++    p.push('{"a":1}\r\n\n   \n{"a":2}\n');
++    expect(got).toEqual([{ a: 1 }, { a: 2 }]);
++  });
++  it('reports malformed lines without throwing and keeps going', () => {
++    const got: unknown[] = []; const bad: string[] = [];
++    const p = createNdjsonParser((e) => got.push(e), (l) => bad.push(l));
++    p.push('not json\n{"ok":true}\n');
++    expect(bad).toEqual(['not json']);
++    expect(got).toEqual([{ ok: true }]);
++  });
++  it('flushes a final line without a trailing newline on end()', () => {
++    const got: unknown[] = [];
++    const p = createNdjsonParser((e) => got.push(e));
++    p.push('{"type":"exit","code":0,"durationMs":5}');
++    expect(got).toHaveLength(0);
++    p.end();
++    expect(got).toEqual([{ type: 'exit', code: 0, durationMs: 5 }]);
++  });
++  it('keeps multi-byte JSON strings intact', () => {
++    const got: unknown[] = [];
++    const p = createNdjsonParser((e) => got.push(e));
++    p.push('{"text":"سلام 👋"}\n');
++    expect(got).toEqual([{ text: 'سلام 👋' }]);
++  });
++});
+diff --git a/__tests__/workspaceApi.test.ts b/__tests__/workspaceApi.test.ts
+new file mode 100644
+index 0000000..83c1122
+--- /dev/null
++++ b/__tests__/workspaceApi.test.ts
+@@ -0,0 +1,153 @@
++const mockGetSession = jest.fn();
++const mockRefreshSession = jest.fn();
++jest.mock('@/services/supabase', () => ({ supabase: { auth: { getSession: (...a: unknown[]) => mockGetSession(...a), refreshSession: (...a: unknown[]) => mockRefreshSession(...a) } } }));
++const mockStreamFetch = jest.fn();
++jest.mock('expo/fetch', () => ({ fetch: (...a: unknown[]) => mockStreamFetch(...a) }));
++jest.mock('expo-file-system', () => ({ File: class {}, Paths: {} }));
++jest.mock('expo-crypto', () => ({ randomUUID: () => 'uuid' }));
++
++import { workspaceApi } from '@/services/api';
++import type { AgentEvent, ExecEvent } from '@/types/workspace';
++
++const CID = '11111111-1111-4111-8111-111111111111';
++const WID = '22222222-2222-4222-8222-222222222222';
++const json = (status: number, body: unknown) => ({ status, ok: status < 400, text: async () => JSON.stringify(body), headers: new Headers() }) as unknown as Response;
++const WS = { id: WID, conversationId: CID, status: 'running', createdAt: '', lastActivityAt: '', pausedAt: null, expiresAt: null, lastCheckpointAt: null, error: null, usage: { computeSeconds: 0, storageBytes: 0, limitStorageBytes: 1, creditsUsed: 0 } };
++const enc = new TextEncoder();
++/** A streaming Response whose body yields the given string chunks. */
++const streamRes = (chunks: string[], status = 200, headers = new Headers()) => {
++  let i = 0;
++  return { status, ok: status < 400, headers, text: async () => chunks.join(''), body: { getReader: () => ({ read: async () => (i < chunks.length ? { done: false, value: enc.encode(chunks[i++]) } : { done: true, value: undefined }) }) } };
++};
++
++let fetchMock: jest.Mock;
++beforeEach(() => {
++  mockGetSession.mockReset().mockResolvedValue({ data: { session: { access_token: 'tok-1' } } });
++  mockRefreshSession.mockReset();
++  mockStreamFetch.mockReset();
++  fetchMock = jest.fn();
++  (global as unknown as { fetch: unknown }).fetch = fetchMock;
++});
++
++describe('workspaceApi — authentication', () => {
++  it('sends the Supabase access token as a Bearer header on every request', async () => {
++    fetchMock.mockResolvedValue(json(200, { workspace: null }));
++    await workspaceApi.lookup(CID);
++    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer tok-1');
++  });
++  it('refreshes the session once on 401 and retries with the new token', async () => {
++    fetchMock.mockResolvedValueOnce(json(401, { error: 'x' })).mockResolvedValueOnce(json(200, { workspace: WS }));
++    mockRefreshSession.mockResolvedValue({ data: { session: { access_token: 'tok-2' } }, error: null });
++    mockGetSession.mockResolvedValueOnce({ data: { session: { access_token: 'tok-1' } } }).mockResolvedValue({ data: { session: { access_token: 'tok-2' } } });
++    await expect(workspaceApi.get(WID)).resolves.toMatchObject({ id: WID });
++    expect(mockRefreshSession).toHaveBeenCalledTimes(1);
++    expect(fetchMock.mock.calls[1][1].headers.Authorization).toBe('Bearer tok-2');
++  });
++  it('streaming calls also carry the Bearer token', async () => {
++    mockStreamFetch.mockResolvedValue(streamRes(['']));
++    await workspaceApi.agent(WID, { prompt: 'hi', model: 'auto', requestId: 'r' }, { onEvent: () => undefined });
++    expect(mockStreamFetch.mock.calls[0][1].headers.Authorization).toBe('Bearer tok-1');
++  });
++});
++
++describe('workspaceApi — lookup / create / mapping', () => {
++  it('lookup is a read-only GET for exactly the conversation id and returns null when none exists', async () => {
++    fetchMock.mockResolvedValue(json(200, { workspace: null }));
++    await expect(workspaceApi.lookup(CID)).resolves.toBeNull();
++    expect(fetchMock.mock.calls[0][0]).toBe(`https://ilmai.online/api/workspaces/by-conversation/${CID}`);
++    expect(fetchMock.mock.calls[0][1].method).toBe('GET');
++  });
++  it('ensure is the idempotent POST on the same by-conversation route and is never auto-retried', async () => {
++    fetchMock.mockResolvedValue(json(503, { error: 'busy' }));
++    await expect(workspaceApi.ensure(CID)).rejects.toMatchObject({ status: 503 });
++    expect(fetchMock).toHaveBeenCalledTimes(1); // a POST that may have created a sandbox is not blindly retried
++    expect(fetchMock.mock.calls[0][0]).toBe(`https://ilmai.online/api/workspaces/by-conversation/${CID}`);
++    expect(fetchMock.mock.calls[0][1].method).toBe('POST');
++  });
++  it('returns the backend workspace object unchanged', async () => {
++    fetchMock.mockResolvedValue(json(200, { workspace: WS }));
++    await expect(workspaceApi.ensure(CID)).resolves.toEqual(WS);
++  });
++});
++
++describe('workspaceApi — checkpoints, files, preview', () => {
++  it('checkpoint uses POST /checkpoint and returns the updated workspace', async () => {
++    fetchMock.mockResolvedValue(json(200, { workspace: { ...WS, lastCheckpointAt: '2026-11-29T10:00:00Z' } }));
++    const w = await workspaceApi.checkpoint(WID);
++    expect(fetchMock.mock.calls[0][0]).toBe(`https://ilmai.online/api/workspaces/${WID}/checkpoint`);
++    expect(fetchMock.mock.calls[0][1].method).toBe('POST');
++    expect(w.lastCheckpointAt).toBe('2026-11-29T10:00:00Z');
++  });
++  it('lists a folder with the path query and parses entries', async () => {
++    fetchMock.mockResolvedValue(json(200, { entries: [{ name: 'src', path: 'src', kind: 'dir' }] }));
++    await expect(workspaceApi.list(WID, 'src/lib')).resolves.toEqual([{ name: 'src', path: 'src', kind: 'dir' }]);
++    expect(fetchMock.mock.calls[0][0]).toBe(`https://ilmai.online/api/workspaces/${WID}/files?path=src%2Flib`);
++  });
++  it('saves with path, content and the optimistic-concurrency version; omits version when overwriting', async () => {
++    fetchMock.mockResolvedValue(json(200, { ok: true, version: 'v2' }));
++    await workspaceApi.write(WID, 'a.ts', 'x', 'v1');
++    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ path: 'a.ts', content: 'x', version: 'v1' });
++    await workspaceApi.write(WID, 'a.ts', 'x');
++    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ path: 'a.ts', content: 'x' });
++    expect(fetchMock.mock.calls[0][0]).toBe(`https://ilmai.online/api/workspaces/${WID}/files/write`);
++  });
++  it('maps mkdir/delete/move/search to the real routes and bodies', async () => {
++    fetchMock.mockResolvedValue(json(200, { ok: true, hits: [] }));
++    await workspaceApi.mkdir(WID, 'd'); await workspaceApi.remove(WID, 'd'); await workspaceApi.move(WID, 'a', 'b/c'); await workspaceApi.search(WID, 'foo bar');
++    const calls = fetchMock.mock.calls.map((c) => [c[0].replace(`https://ilmai.online/api/workspaces/${WID}`, ''), c[1].body && JSON.parse(c[1].body)]);
++    expect(calls).toEqual([['/files/mkdir', { path: 'd' }], ['/files/delete', { path: 'd' }], ['/files/move', { from: 'a', to: 'b/c' }], ['/files/search?q=foo%20bar', undefined]]);
++  });
++  it('preview posts the port and surfaces the backend refusal when nothing is listening', async () => {
++    fetchMock.mockResolvedValueOnce(json(409, { error: 'Nothing is listening on port 3000. Start the server first (bind to 0.0.0.0).', code: 'port_not_listening' }));
++    await expect(workspaceApi.preview(WID, 3000)).rejects.toMatchObject({ status: 409, code: 'port_not_listening' });
++    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ port: 3000 });
++    fetchMock.mockResolvedValueOnce(json(200, { port: 3000, url: 'https://3000-abc.e2b.app', expiresAt: null }));
++    await expect(workspaceApi.preview(WID, 3000)).resolves.toMatchObject({ url: 'https://3000-abc.e2b.app' });
++  });
++  it('surfaces feature-flag / plan errors from the backend untouched', async () => {
++    fetchMock.mockResolvedValue(json(403, { error: 'AI Workspace is not available right now', code: 'feature_disabled' }));
++    await expect(workspaceApi.lookup(CID)).rejects.toMatchObject({ status: 403, code: 'feature_disabled', message: 'AI Workspace is not available right now' });
++  });
++});
++
++describe('workspaceApi — NDJSON streaming', () => {
++  it('agent: posts {prompt, model, requestId} and parses events split across chunks', async () => {
++    mockStreamFetch.mockResolvedValue(streamRes([
++      '{"type":"assistant","text":"Lo', 'oking"}\n{"type":"tool_call","id":"c1","name":"files_list","args":{"path":"."}}\n{"type":"tool_res',
++      'ult","id":"c1","name":"files_list","result":{"ok":true,"entries":[]}}\n{"type":"done","iterations":1,"hitLimit":false}',
++    ]));
++    const events: AgentEvent[] = [];
++    await workspaceApi.agent(WID, { prompt: 'inspect', model: 'auto', requestId: 'req-9' }, { onEvent: (e) => events.push(e) });
++    expect(mockStreamFetch.mock.calls[0][0]).toBe(`https://ilmai.online/api/workspaces/${WID}/agent`);
++    expect(JSON.parse(mockStreamFetch.mock.calls[0][1].body)).toEqual({ prompt: 'inspect', model: 'auto', requestId: 'req-9' });
++    expect(events.map((e) => e.type)).toEqual(['assistant', 'tool_call', 'tool_result', 'done']);
++  });
++  it('exec: streams stdout/stderr/exit with the real exit code', async () => {
++    mockStreamFetch.mockResolvedValue(streamRes(['{"type":"start","processId":"123"}\n{"type":"stdout","data":"hi\\n"}\n', '{"type":"stderr","data":"warn\\n"}\n{"type":"exit","code":3,"durationMs":40}\n']));
++    const events: ExecEvent[] = [];
++    await workspaceApi.exec(WID, { command: 'node x.js', background: false }, { onEvent: (e) => events.push(e) });
++    expect(events).toEqual([{ type: 'start', processId: '123' }, { type: 'stdout', data: 'hi\n' }, { type: 'stderr', data: 'warn\n' }, { type: 'exit', code: 3, durationMs: 40 }]);
++    expect(JSON.parse(mockStreamFetch.mock.calls[0][1].body)).toEqual({ command: 'node x.js', background: false });
++  });
++  it('turns a non-OK streaming response (e.g. out of credits) into an ApiError before any event', async () => {
++    mockStreamFetch.mockResolvedValue({ status: 402, ok: false, headers: new Headers(), text: async () => JSON.stringify({ error: 'You are out of credits', code: 'out_of_credits' }) });
++    const onEvent = jest.fn();
++    await expect(workspaceApi.agent(WID, { prompt: 'x', model: 'auto', requestId: 'r' }, { onEvent })).rejects.toMatchObject({ status: 402, code: 'out_of_credits' });
++    expect(onEvent).not.toHaveBeenCalled();
++  });
++  it('cancelling the AbortSignal rejects with code "aborted" (maps to cancellation in the UI)', async () => {
++    const ac = new AbortController();
++    mockStreamFetch.mockImplementation(async (_u: string, init: { signal: AbortSignal }) => ({
++      status: 200, ok: true, headers: new Headers(), text: async () => '',
++      body: { getReader: () => ({ read: () => new Promise((_r, rej) => init.signal.addEventListener('abort', () => rej(new Error('aborted')))) }) },
++    }));
++    const p = workspaceApi.exec(WID, { command: 'sleep 99' }, { onEvent: () => undefined, signal: ac.signal });
++    setTimeout(() => ac.abort(), 5);
++    await expect(p).rejects.toMatchObject({ code: 'aborted' });
++  });
++  it('terminal control routes use the processId contract', async () => {
++    fetchMock.mockResolvedValue(json(200, { ok: true }));
++    await workspaceApi.sendInput(WID, '77', 'yes\n'); await workspaceApi.interrupt(WID, '77'); await workspaceApi.kill(WID, '77');
++    expect(fetchMock.mock.calls.map((c) => [c[0].split('/terminal/')[1], JSON.parse(c[1].body)])).toEqual([['input', { processId: '77', data: 'yes\n' }], ['interrupt', { processId: '77' }], ['kill', { processId: '77' }]]);
++  });
++});
+diff --git a/__tests__/workspaceLogic.test.ts b/__tests__/workspaceLogic.test.ts
+new file mode 100644
+index 0000000..42ed103
+--- /dev/null
++++ b/__tests__/workspaceLogic.test.ts
+@@ -0,0 +1,134 @@
++import type { MessageRow } from '@/types/api';
++import { groupMessages } from '@/utils/history';
++import {
++  appendTerminal, applyAgentEvent, bufferText, emptyBuffer, finishStream, flushPartial, joinPath, mergeTranscript, newTurn, parentPath, summarizeResult, validEntryName, validPortInput,
++  workspaceEntryMode, AUTO_ENSURE_STATUSES, BUSY_STATUSES, MANUAL_START_STATUSES, MAX_TERM_LINES, STATUS_LABEL,
++} from '@/features/workspace/workspaceLogic';
++import type { WorkspaceStatus } from '@/types/workspace';
++
++const row = (p: Partial<MessageRow> & Pick<MessageRow, 'id' | 'role' | 'content'>): MessageRow => ({ model: null, attachments: null, prompt_tokens: null, completion_tokens: null, cost_usd: null, meta: null, created_at: '2026-11-29T10:00:00Z', ...p });
++
++describe('feature flag visibility', () => {
++  it('only the backend `active` state opens the Workspace; hidden/absent shows nothing', () => {
++    expect(workspaceEntryMode('active')).toBe('open');
++    expect(workspaceEntryMode('locked_plan')).toBe('plan_locked');
++    expect(workspaceEntryMode('coming_soon')).toBe('coming_soon');
++    expect(workspaceEntryMode(undefined)).toBe('hidden');
++    expect(workspaceEntryMode('hidden')).toBe('hidden');
++  });
++});
++
++describe('workspace statuses', () => {
++  const all: WorkspaceStatus[] = ['none', 'creating', 'running', 'paused', 'resuming', 'restoring', 'expired', 'error', 'deleted'];
++  it('has a label for every backend status and a single behaviour class for each', () => {
++    for (const s of all) expect(STATUS_LABEL[s]).toBeTruthy();
++    expect([...AUTO_ENSURE_STATUSES].sort()).toEqual(['expired', 'paused']);
++    expect([...BUSY_STATUSES].sort()).toEqual(['creating', 'restoring', 'resuming']);
++    expect([...MANUAL_START_STATUSES].sort()).toEqual(['deleted', 'error', 'none']);
++  });
++});
++
++describe('agent event reducer', () => {
++  it('records tool calls and honest results', () => {
++    let t = newTurn('r1', 'build it');
++    t = applyAgentEvent(t, { type: 'assistant', text: 'Installing' });
++    t = applyAgentEvent(t, { type: 'tool_call', id: 'c1', name: 'terminal_execute', args: { command: 'npm i' } });
++    t = applyAgentEvent(t, { type: 'tool_result', id: 'c1', name: 'terminal_execute', result: { ok: false, exit_code: 1, stdout: '', stderr: 'ERR!' } });
++    expect(t.steps[0]).toMatchObject({ name: 'terminal_execute', summary: 'npm i', result: { ok: false } });
++    expect(t.steps[0].result?.text).toContain('exit 1');
++    t = applyAgentEvent(t, { type: 'done', iterations: 2, hitLimit: false });
++    expect(t.status).toBe('done');
++    expect(t.final).toBe('Installing');
++  });
++  it('a command is ok only with ok:true AND exit_code 0', () => {
++    expect(summarizeResult({ ok: true, exit_code: 0, stdout: 'x', stderr: '' }).ok).toBe(true);
++    expect(summarizeResult({ ok: true, exit_code: 2 }).ok).toBe(false);
++    expect(summarizeResult({ ok: false, error: 'Nothing is listening on port 3000' })).toEqual({ ok: false, text: 'Nothing is listening on port 3000' });
++    expect(summarizeResult({ ok: true, started: true, pid: 42 }).text).toMatch(/not confirmed/);
++  });
++  it('step-limit and error terminate honestly; a later done does not hide an error', () => {
++    expect(applyAgentEvent(newTurn('r', 'p'), { type: 'done', iterations: 12, hitLimit: true }).status).toBe('limit');
++    const failed = applyAgentEvent(newTurn('r', 'p'), { type: 'error', message: 'boom' });
++    expect(failed).toMatchObject({ status: 'error', error: 'boom' });
++    expect(applyAgentEvent(failed, { type: 'done', iterations: 1, hitLimit: false }).status).toBe('error');
++  });
++  it('a stream that ends with no done/error is "unconfirmed" (or "cancelled" when aborted), never success', () => {
++    expect(finishStream(newTurn('r', 'p'), false).status).toBe('unconfirmed');
++    expect(finishStream(newTurn('r', 'p'), true).status).toBe('cancelled');
++    expect(finishStream({ ...newTurn('r', 'p'), status: 'done' }, false).status).toBe('done');
++  });
++});
++
++describe('transcript restoration from persisted messages', () => {
++  const rows = [
++    row({ id: 'm0', role: 'user', content: 'normal chat question' }),
++    row({ id: 'm1', role: 'assistant', content: 'normal answer', meta: { turn: 'm0' } }),
++    row({ id: 'w1', role: 'user', content: 'create a login page', meta: { kind: 'workspace_agent', request: 'req-1' } }),
++    row({ id: 'w2', role: 'assistant', content: 'Done: login.tsx created', model: 'x/y', meta: { kind: 'workspace_agent', turn: 'w1', request: 'req-1' } }),
++    row({ id: 'w3', role: 'user', content: 'now add tests', meta: { kind: 'workspace_agent', request: 'req-2' } }),
++  ];
++  it('rebuilds turns from backend rows and ignores ordinary chat messages', () => {
++    const t = mergeTranscript(rows, []);
++    expect(t.map((x) => [x.requestId, x.prompt, x.final])).toEqual([['req-1', 'create a login page', 'Done: login.tsx created'], ['req-2', 'now add tests', undefined]]);
++    expect(t.every((x) => x.status === 'restored')).toBe(true);
++  });
++  it('a live turn replaces its persisted twin (no duplicates) and keeps its tool steps', () => {
++    let live = newTurn('req-2', 'now add tests');
++    live = applyAgentEvent(live, { type: 'tool_call', id: 'c', name: 'files_write', args: { path: 'a.test.ts', content: 'x' } });
++    const t = mergeTranscript(rows, [live]);
++    expect(t).toHaveLength(2);
++    expect(t[1].steps).toHaveLength(1);
++    expect(t[1].status).toBe('running');
++  });
++  it('a live turn not yet persisted is appended once', () => {
++    const t = mergeTranscript(rows, [newTurn('req-3', 'fresh')]);
++    expect(t.map((x) => x.requestId)).toEqual(['req-1', 'req-2', 'req-3']);
++  });
++  it('the normal chat timeline never shows workspace agent messages', () => {
++    const groups = groupMessages(rows);
++    expect(groups.map((g) => g.key)).toEqual(['m0']);
++    expect(groups[0].answers.map((a) => a.id)).toEqual(['m1']);
++  });
++});
++
++describe('terminal buffer', () => {
++  it('splits streamed text into lines and keeps a partial line until it completes', () => {
++    let b = appendTerminal(emptyBuffer(), 'out', 'hel');
++    b = appendTerminal(b, 'out', 'lo\nwor');
++    expect(b.lines.map((l) => l.text)).toEqual(['hello']);
++    expect(b.partial?.text).toBe('wor');
++    b = flushPartial(b);
++    expect(bufferText(b)).toBe('hello\nwor');
++  });
++  it('is bounded so huge output cannot exhaust memory or freeze the UI', () => {
++    let b = emptyBuffer();
++    for (let i = 0; i < 5000; i++) b = appendTerminal(b, 'out', `line ${i}\n`);
++    expect(b.lines.length).toBe(MAX_TERM_LINES);
++    expect(b.lines[b.lines.length - 1].text).toBe('line 4999');
++    const long = appendTerminal(emptyBuffer(), 'out', `${'x'.repeat(20000)}\n`);
++    expect(long.lines[0].text.length).toBeLessThan(4100);
++  });
++  it('separates stdout and stderr lines', () => {
++    let b = appendTerminal(emptyBuffer(), 'out', 'a\n');
++    b = appendTerminal(b, 'err', 'oops\n');
++    expect(b.lines.map((l) => l.kind)).toEqual(['out', 'err']);
++  });
++});
++
++describe('path and input helpers', () => {
++  it('joins and splits workspace-relative paths', () => {
++    expect(joinPath('.', 'a.txt')).toBe('a.txt');
++    expect(joinPath('src/lib', 'a.txt')).toBe('src/lib/a.txt');
++    expect(parentPath('src/lib/a.txt')).toBe('src/lib');
++    expect(parentPath('a.txt')).toBe('.');
++  });
++  it('mirrors backend port and name rules as hints', () => {
++    expect(validPortInput('3000')).toBe(3000);
++    expect(validPortInput('80')).toBeNull();
++    expect(validPortInput('49983')).toBeNull();
++    expect(validPortInput('abc')).toBeNull();
++    expect(validEntryName('a.txt')).toBe(true);
++    expect(validEntryName('a/b')).toBe(false);
++    expect(validEntryName('..')).toBe(false);
++  });
++});
+diff --git a/__tests__/workspaceSessions.test.ts b/__tests__/workspaceSessions.test.ts
+new file mode 100644
+index 0000000..7b208dd
+--- /dev/null
++++ b/__tests__/workspaceSessions.test.ts
+@@ -0,0 +1,299 @@
++import { ApiError } from '@/services/api/errors';
++import { AgentSession, EditorSession, TerminalSession, WorkspaceSession } from '@/features/workspace/sessions';
++import type { MessageRow } from '@/types/api';
++import type { AgentEvent, ExecEvent, FileContent, Workspace, WorkspaceStatus } from '@/types/workspace';
++
++const CID = 'conv-1';
++const mkWs = (status: WorkspaceStatus, extra: Partial<Workspace> = {}): Workspace => ({ id: 'ws-1', conversationId: CID, status, createdAt: '', lastActivityAt: '', pausedAt: null, expiresAt: null, lastCheckpointAt: null, error: null, usage: { computeSeconds: 0, storageBytes: 0, limitStorageBytes: 1, creditsUsed: 0 }, ...extra });
++const flush = () => new Promise<void>((r) => setImmediate(r));
++
++describe('WorkspaceSession (lifecycle)', () => {
++  const api = () => ({ lookup: jest.fn(), ensure: jest.fn(), get: jest.fn(), checkpoint: jest.fn() });
++
++  it('opens by READ-ONLY lookup and does not create anything for a running workspace', async () => {
++    const a = api(); a.lookup.mockResolvedValue(mkWs('running'));
++    const s = new WorkspaceSession(CID, a);
++    await s.open();
++    expect(a.lookup).toHaveBeenCalledWith(CID);
++    expect(a.ensure).not.toHaveBeenCalled();
++    expect(s.getState()).toMatchObject({ phase: 'ready', workspace: { id: 'ws-1', status: 'running' } });
++  });
++  it('maps one conversation to its workspace: re-opening returns the same id and never POSTs', async () => {
++    const a = api(); a.lookup.mockResolvedValue(mkWs('running'));
++    const first = new WorkspaceSession(CID, a); await first.open();
++    const second = new WorkspaceSession(CID, a); await second.open();
++    expect(first.getState().workspace?.id).toBe(second.getState().workspace?.id);
++    expect(a.lookup.mock.calls.every((c) => c[0] === CID)).toBe(true);
++    expect(a.ensure).not.toHaveBeenCalled();
++  });
++  it('shows "none" (null) without creating a sandbox until the user explicitly starts one', async () => {
++    const a = api(); a.lookup.mockResolvedValue(null);
++    const s = new WorkspaceSession(CID, a); await s.open();
++    expect(s.getState()).toMatchObject({ phase: 'ready', workspace: null });
++    expect(a.ensure).not.toHaveBeenCalled();
++    a.ensure.mockResolvedValue(mkWs('creating'));
++    await s.ensure();
++    expect(a.ensure).toHaveBeenCalledTimes(1);
++    expect(s.getState().workspace?.status).toBe('creating');
++    s.dispose();
++  });
++  it('paused and expired workspaces are resumed/restored through the idempotent POST automatically', async () => {
++    for (const st of ['paused', 'expired'] as const) {
++      const a = api(); a.lookup.mockResolvedValue(mkWs(st)); a.ensure.mockResolvedValue(mkWs('running'));
++      const s = new WorkspaceSession(CID, a); await s.open();
++      expect(a.ensure).toHaveBeenCalledTimes(1);
++      expect(s.getState().workspace?.status).toBe('running');
++    }
++  });
++  it('error / deleted workspaces wait for an explicit tap (no automatic retry loop)', async () => {
++    for (const st of ['error', 'deleted'] as const) {
++      const a = api(); a.lookup.mockResolvedValue(mkWs(st, { error: 'E2B failed' }));
++      const s = new WorkspaceSession(CID, a); await s.open();
++      expect(a.ensure).not.toHaveBeenCalled();
++      expect(s.getState().workspace?.error).toBe('E2B failed');
++    }
++  });
++  it('concurrent ensure() calls share ONE request (no duplicate sandbox from this client)', async () => {
++    const a = api(); a.lookup.mockResolvedValue(null);
++    let resolve!: (w: Workspace) => void;
++    a.ensure.mockReturnValue(new Promise<Workspace>((r) => { resolve = r; }));
++    const s = new WorkspaceSession(CID, a); await s.open();
++    const p1 = s.ensure(); const p2 = s.ensure(); const p3 = s.ensure();
++    expect(p1).toBe(p2); expect(p2).toBe(p3);
++    resolve(mkWs('running')); await Promise.all([p1, p2, p3]);
++    expect(a.ensure).toHaveBeenCalledTimes(1);
++    expect(s.getState().ensuring).toBe(false);
++  });
++  it('polls GET /workspaces/:id while creating/resuming/restoring and stops once running', async () => {
++    jest.useFakeTimers();
++    try {
++      const a = api(); a.lookup.mockResolvedValue(mkWs('creating'));
++      a.get.mockResolvedValueOnce(mkWs('restoring')).mockResolvedValueOnce(mkWs('running'));
++      const s = new WorkspaceSession(CID, a, 1000); await s.open();
++      await jest.advanceTimersByTimeAsync(1000); expect(s.getState().workspace?.status).toBe('restoring');
++      await jest.advanceTimersByTimeAsync(1000); expect(s.getState().workspace?.status).toBe('running');
++      await jest.advanceTimersByTimeAsync(5000);
++      expect(a.get).toHaveBeenCalledTimes(2);
++      expect(a.get).toHaveBeenCalledWith('ws-1');
++      s.dispose();
++    } finally { jest.useRealTimers(); }
++  });
++  it('lookup failure becomes an error state with the backend message (e.g. flag disabled) and can be retried', async () => {
++    const a = api(); a.lookup.mockRejectedValueOnce(new ApiError(403, 'AI Workspace is not available right now', 'feature_disabled')).mockResolvedValueOnce(mkWs('running'));
++    const s = new WorkspaceSession(CID, a); await s.open();
++    expect(s.getState()).toMatchObject({ phase: 'error', error: 'AI Workspace is not available right now' });
++    await s.open();
++    expect(s.getState()).toMatchObject({ phase: 'ready', error: null });
++  });
++  it('a failed ensure re-reads the real status instead of assuming failure', async () => {
++    const a = api(); a.lookup.mockResolvedValue(null);
++    a.ensure.mockRejectedValue(new ApiError(0, 'The request timed out. Please try again.', 'timeout'));
++    a.lookup.mockResolvedValueOnce(null).mockResolvedValueOnce(mkWs('creating'));
++    const s = new WorkspaceSession(CID, a); await s.open();
++    await s.ensure();
++    expect(s.getState().error).toMatch(/timed out/);
++    expect(s.getState().workspace?.status).toBe('creating'); // the sandbox may well be coming up server-side
++    s.dispose();
++  });
++  it('checkpoint: only while running; updates the latest checkpoint timestamp from the backend', async () => {
++    const a = api(); a.lookup.mockResolvedValue(mkWs('running'));
++    a.checkpoint.mockResolvedValue(mkWs('running', { lastCheckpointAt: '2026-11-29T12:00:00Z' }));
++    const s = new WorkspaceSession(CID, a); await s.open();
++    await expect(s.checkpoint()).resolves.toBe(true);
++    expect(a.checkpoint).toHaveBeenCalledWith('ws-1');
++    expect(s.getState()).toMatchObject({ notice: 'Checkpoint saved', savingCheckpoint: false, workspace: { lastCheckpointAt: '2026-11-29T12:00:00Z' } });
++    const paused = api(); paused.lookup.mockResolvedValue(mkWs('error'));
++    const s2 = new WorkspaceSession(CID, paused); await s2.open();
++    await expect(s2.checkpoint()).resolves.toBe(false);
++    expect(paused.checkpoint).not.toHaveBeenCalled();
++  });
++  it('a failed checkpoint is reported honestly (no "saved" notice)', async () => {
++    const a = api(); a.lookup.mockResolvedValue(mkWs('running')); a.checkpoint.mockRejectedValue(new ApiError(413, 'Workspace is over its storage limit'));
++    const s = new WorkspaceSession(CID, a); await s.open();
++    await expect(s.checkpoint()).resolves.toBe(false);
++    expect(s.getState()).toMatchObject({ error: 'Workspace is over its storage limit', notice: null });
++  });
++});
++
++describe('AgentSession (AI tab)', () => {
++  const user = (id: string, content: string, request: string): MessageRow => ({ id, role: 'user', content, model: null, attachments: null, prompt_tokens: null, completion_tokens: null, cost_usd: null, meta: { kind: 'workspace_agent', request }, created_at: '2026-11-29T10:00:00Z' });
++  const asst = (id: string, content: string, request: string, turn: string): MessageRow => ({ ...user(id, content, request), role: 'assistant', meta: { kind: 'workspace_agent', request, turn } });
++
++  it('streams events live, then reloads the persisted rows without duplicating the turn', async () => {
++    const persisted = [user('u1', 'make a page', 'req-A'), asst('a1', 'Created index.html', 'req-A', 'u1')];
++    const loadRows = jest.fn().mockResolvedValue(persisted);
++    const agent = jest.fn(async (_id: string, body: { prompt: string; model: string; requestId: string }, h: { onEvent: (e: AgentEvent) => void }) => {
++      h.onEvent({ type: 'tool_call', id: 'c1', name: 'files_write', args: { path: 'index.html', content: '<h1>' } });
++      h.onEvent({ type: 'tool_result', id: 'c1', name: 'files_write', result: { ok: true } });
++      h.onEvent({ type: 'assistant', text: 'Created index.html' });
++      h.onEvent({ type: 'done', iterations: 2, hitLimit: false });
++      expect(body).toEqual({ prompt: 'make a page', model: 'auto', requestId: 'req-A' });
++    });
++    const s = new AgentSession('ws-1', CID, { api: { agent }, loadRows, makeId: () => 'req-A' });
++    await s.run('make a page', 'auto');
++    const turns = s.getState().turns;
++    expect(turns).toHaveLength(1);
++    expect(turns[0]).toMatchObject({ requestId: 'req-A', prompt: 'make a page', final: 'Created index.html', status: 'done' });
++    expect(turns[0].steps[0].result?.ok).toBe(true); // live tool log kept
++    expect(loadRows).toHaveBeenCalledWith(CID);
++    expect(s.getState().running).toBe(false);
++  });
++  it('restores the transcript from the backend after the screen is closed and reopened (new instance)', async () => {
++    const rows = [user('u1', 'first', 'r1'), asst('a1', 'answer 1', 'r1', 'u1'), user('u2', 'second', 'r2'), asst('a2', 'answer 2', 'r2', 'u2')];
++    const deps = { api: { agent: jest.fn() }, loadRows: jest.fn().mockResolvedValue(rows), makeId: () => 'x' };
++    const reopened = new AgentSession('ws-1', CID, deps);
++    await reopened.loadHistory();
++    expect(reopened.getState().turns.map((t) => [t.prompt, t.final])).toEqual([['first', 'answer 1'], ['second', 'answer 2']]);
++    expect(deps.api.agent).not.toHaveBeenCalled();
++  });
++  it('cancelling aborts the request and marks the turn "cancelled" (never "done")', async () => {
++    let seen!: AbortSignal;
++    const agent = jest.fn((_id: string, _b: unknown, h: { signal?: AbortSignal }) => new Promise<void>((_r, rej) => { seen = h.signal!; h.signal!.addEventListener('abort', () => rej(new ApiError(0, 'Cancelled', 'aborted'))); }));
++    const s = new AgentSession('ws-1', CID, { api: { agent }, loadRows: jest.fn().mockResolvedValue([user('u', 'long job', 'req-C')]), makeId: () => 'req-C' });
++    const run = s.run('long job', 'anthropic/claude-sonnet'); await flush();
++    expect(s.getState().running).toBe(true);
++    s.cancel(); await run;
++    expect(seen.aborted).toBe(true);
++    expect(s.getState().turns[0].status).toBe('cancelled');
++    expect(s.getState().running).toBe(false);
++  });
++  it('a stream that ends without done/error is "unconfirmed", and API errors are shown, not hidden', async () => {
++    const empty = new AgentSession('ws-1', CID, { api: { agent: jest.fn().mockResolvedValue(undefined) }, loadRows: jest.fn().mockResolvedValue([]), makeId: () => 'r1' });
++    await empty.run('x', 'auto');
++    expect(empty.getState().turns[0].status).toBe('unconfirmed');
++    const poor = new AgentSession('ws-1', CID, { api: { agent: jest.fn().mockRejectedValue(new ApiError(402, 'You are out of credits', 'out_of_credits')) }, loadRows: jest.fn().mockResolvedValue([]), makeId: () => 'r2' });
++    await poor.run('x', 'auto');
++    expect(poor.getState().turns[0]).toMatchObject({ status: 'error', error: 'You are out of credits' });
++  });
++  it('ignores empty prompts and does not start a second run while one is active', async () => {
++    const agent = jest.fn(() => new Promise<void>(() => undefined));
++    const s = new AgentSession('ws-1', CID, { api: { agent }, loadRows: jest.fn().mockResolvedValue([]), makeId: () => `r${agent.mock.calls.length}` });
++    await s.run('   ', 'auto'); expect(agent).not.toHaveBeenCalled();
++    void s.run('a', 'auto'); await flush(); void s.run('b', 'auto'); await flush();
++    expect(agent).toHaveBeenCalledTimes(1);
++  });
++});
++
++describe('TerminalSession', () => {
++  type Handlers = { onEvent: (e: ExecEvent) => void; signal?: AbortSignal };
++  const mk = (exec: (id: string, body: Record<string, unknown>, h: Handlers) => Promise<void>) => {
++    const api = { exec: jest.fn(exec), sendInput: jest.fn().mockResolvedValue({ ok: true }), interrupt: jest.fn().mockResolvedValue({ ok: true }), kill: jest.fn().mockResolvedValue({ ok: true }) };
++    return { api, term: new TerminalSession('ws-1', api as never) };
++  };
++  const text = (t: TerminalSession) => t.getState().buffer.lines.map((l) => `${l.kind}:${l.text}`);
++
++  it('streams stdout and stderr and shows the REAL exit code', async () => {
++    const { term, api } = mk(async (_i, _b, h) => { h.onEvent({ type: 'start', processId: '9' }); h.onEvent({ type: 'stdout', data: 'v20\n' }); h.onEvent({ type: 'stderr', data: 'warn\n' }); h.onEvent({ type: 'exit', code: 127, durationMs: 1500 }); });
++    await term.run('node -v');
++    expect(api.exec).toHaveBeenCalledWith('ws-1', { command: 'node -v', background: false }, expect.anything());
++    expect(text(term)).toEqual(['in:$ node -v', 'out:v20', 'err:warn', 'sys:[exit 127 · 1.5s]']);
++    expect(term.getState().running).toBe(false);
++  });
++  it('sends the chosen working folder', async () => {
++    const { term, api } = mk(async () => undefined);
++    term.setCwd('app'); await term.run('ls');
++    expect(api.exec.mock.calls[0][1]).toEqual({ command: 'ls', background: false, cwd: 'app' });
++  });
++  it('background runs track the pid and can be interrupted / killed afterwards', async () => {
++    const { term, api } = mk(async (_i, _b, h) => { h.onEvent({ type: 'start', processId: '555' }); });
++    await term.run('npm run dev', true);
++    expect(term.getState().background).toEqual([{ pid: '555', command: 'npm run dev' }]);
++    await term.interrupt('555'); await term.kill('555');
++    expect(api.interrupt).toHaveBeenCalledWith('ws-1', '555');
++    expect(api.kill).toHaveBeenCalledWith('ws-1', '555');
++    expect(term.getState().background).toEqual([]);
++  });
++  it('sends stdin to the running process, and Ctrl+C targets its pid', async () => {
++    let finish!: () => void;
++    const { term, api } = mk((_i, _b, h) => new Promise<void>((r) => { h.onEvent({ type: 'start', processId: '31' }); finish = r; }));
++    const run = term.run('python ask.py'); await flush();
++    expect(term.getState()).toMatchObject({ running: true, processId: '31' });
++    await term.sendInput('yes');
++    expect(api.sendInput).toHaveBeenCalledWith('ws-1', '31', 'yes\n');
++    await term.interrupt();
++    expect(api.interrupt).toHaveBeenCalledWith('ws-1', '31');
++    finish(); await run;
++  });
++  it('cancel aborts the stream and records "[cancelled]"', async () => {
++    const { term } = mk((_i, _b, h) => new Promise<void>((_r, rej) => { h.signal!.addEventListener('abort', () => rej(new ApiError(0, 'Cancelled', 'aborted'))); }));
++    const run = term.run('sleep 100'); await flush();
++    term.cancel(); await run;
++    expect(text(term).pop()).toBe('sys:[cancelled]');
++    expect(term.getState().running).toBe(false);
++  });
++  it('a stream that ends without an exit event is flagged as unconfirmed; exec errors are surfaced', async () => {
++    const { term } = mk(async (_i, _b, h) => { h.onEvent({ type: 'stdout', data: 'partial' }); });
++    await term.run('x');
++    expect(text(term).pop()).toMatch(/unconfirmed/);
++    const bad = mk(async (_i, _b, h) => { h.onEvent({ type: 'error', message: 'The command could not be run.' }); });
++    await bad.term.run('y');
++    expect(bad.term.getState().error).toBe('The command could not be run.');
++  });
++  it('control failures (process gone) show the backend error', async () => {
++    const { term, api } = mk(async () => undefined);
++    api.interrupt.mockRejectedValue(new ApiError(404, 'That process is not running', 'process_not_found'));
++    await term.interrupt('1234');
++    expect(term.getState().error).toBe('That process is not running');
++  });
++  it('very long output stays bounded', async () => {
++    const { term } = mk(async (_i, _b, h) => { for (let i = 0; i < 6000; i++) h.onEvent({ type: 'stdout', data: `row ${i}\n` }); h.onEvent({ type: 'exit', code: 0, durationMs: 1 }); });
++    await term.run('yes');
++    expect(term.getState().buffer.lines.length).toBeLessThanOrEqual(3000);
++  });
++});
++
++describe('EditorSession (file open / save)', () => {
++  const file = (content: string, version = 'v1', extra: Partial<FileContent> = {}): FileContent => ({ path: 'src/a.ts', content, size: content.length, truncated: false, binary: false, version, ...extra });
++
++  it('opens a file, tracks dirty state and saves to the workspace with the version', async () => {
++    const api = { read: jest.fn().mockResolvedValue(file('let a = 1;')), write: jest.fn().mockResolvedValue({ ok: true, version: 'v2' }) };
++    const e = new EditorSession('ws-1', api);
++    await e.open('src/a.ts');
++    expect(api.read).toHaveBeenCalledWith('ws-1', 'src/a.ts');
++    expect(e.dirty).toBe(false);
++    e.edit('let a = 2;\nlet b = 3;');
++    expect(e.dirty).toBe(true);
++    await expect(e.save()).resolves.toBe(true);
++    expect(api.write).toHaveBeenCalledWith('ws-1', 'src/a.ts', 'let a = 2;\nlet b = 3;', 'v1');
++    expect(e.dirty).toBe(false);
++    expect(e.getState()).toMatchObject({ saving: false, error: null });
++    expect(e.getState().file?.version).toBe('v2');
++    expect(e.getState().savedAt).not.toBeNull();
++  });
++  it('warns instead of switching files when there are unsaved changes; force discards', async () => {
++    const api = { read: jest.fn().mockResolvedValueOnce(file('one')).mockResolvedValueOnce(file('two', 'v9', { path: 'b.ts' })), write: jest.fn() };
++    const e = new EditorSession('ws-1', api);
++    await e.open('src/a.ts'); e.edit('one edited');
++    await expect(e.open('b.ts')).resolves.toBe(false);
++    expect(e.getState().text).toBe('one edited'); // untouched
++    expect(api.read).toHaveBeenCalledTimes(1);
++    await expect(e.open('b.ts', true)).resolves.toBe(true);
++    expect(e.getState().text).toBe('two');
++  });
++  it('shows save errors; a 409 version_conflict offers reload/overwrite and overwrite omits the version', async () => {
++    const api = { read: jest.fn().mockResolvedValue(file('a')), write: jest.fn().mockRejectedValueOnce(new ApiError(409, 'The file changed since you opened it. Reload and try again.', 'version_conflict')).mockResolvedValueOnce({ ok: true, version: 'v3' }) };
++    const e = new EditorSession('ws-1', api);
++    await e.open('src/a.ts'); e.edit('mine');
++    await expect(e.save()).resolves.toBe(false);
++    expect(e.getState()).toMatchObject({ conflict: true, error: expect.stringContaining('changed') });
++    expect(e.dirty).toBe(true); // my edits are not lost
++    await expect(e.save(true)).resolves.toBe(true);
++    expect(api.write).toHaveBeenLastCalledWith('ws-1', 'src/a.ts', 'mine', undefined);
++    expect(e.getState().conflict).toBe(false);
++  });
++  it('binary and truncated files are read-only and cannot be saved', async () => {
++    for (const extra of [{ binary: true }, { truncated: true }]) {
++      const api = { read: jest.fn().mockResolvedValue(file('abc', 'v1', extra)), write: jest.fn() };
++      const e = new EditorSession('ws-1', api); await e.open('big.bin');
++      expect(e.readOnly).toBe(true);
++      e.edit('changed'); expect(e.dirty).toBe(false);
++      await expect(e.save()).resolves.toBe(false);
++      expect(api.write).not.toHaveBeenCalled();
++    }
++  });
++  it('open failure shows the backend error and keeps no stale file', async () => {
++    const api = { read: jest.fn().mockRejectedValue(new ApiError(400, 'Path escapes the workspace', 'path_escape')), write: jest.fn() };
++    const e = new EditorSession('ws-1', api); await e.open('../x');
++    expect(e.getState()).toMatchObject({ error: 'Path escapes the workspace', file: null, loading: false });
++  });
++});
+diff --git a/docs/AI_WORKSPACE_MOBILE.md b/docs/AI_WORKSPACE_MOBILE.md
+new file mode 100644
+index 0000000..927b51e
+--- /dev/null
++++ b/docs/AI_WORKSPACE_MOBILE.md
+@@ -0,0 +1,20 @@
++# Native AI Workspace (mobile)
++
++Native client for the backend's persistent per-conversation E2B workspace (`ilmai.online` → `src/app/api/workspaces/**`, `docs/AI_WORKSPACE.md`). It uses the same sandbox, files, checkpoints and agent as the website; there is no mobile-only backend.
++
++## Entry and access
++- Chat header → terminal icon → `/workspace/[conversationId]`. Needs an existing conversation (no orphan workspaces).
++- Visibility follows `GET /api/features` key `ai_workspace`: `active` opens, `locked_plan` → plans, `coming_soon` → message, absent → no entry. The backend flag is OFF by default; the app never enables it.
++
++## Code map
++`src/types/workspace.ts` types · `src/utils/ndjson.ts` NDJSON parser · `src/services/api/index.ts` `workspaceApi` (all calls, Bearer via `ApiClient`) · `src/features/workspace/`: `sessions.ts` (WorkspaceSession / AgentSession / TerminalSession / EditorSession), `workspaceLogic.ts` (pure reducers), `WorkspaceScreen.tsx` + `AiTab/TerminalTab/FilesTab/EditorTab/PreviewTab`.
++
++## Behaviour
++- Open = read-only `GET by-conversation`; `POST` (idempotent) only for paused/expired (auto) or a user tap (none/error/deleted). One in-flight POST is shared. Polls `GET /workspaces/:id` while creating/resuming/restoring.
++- Tabs stay mounted; closing the screen never deletes/stops the sandbox. Manual checkpoint + last-checkpoint time + usage sheet.
++- Agent: `POST /agent {prompt, model, requestId}` NDJSON; default model `auto`, one model per request; transcript restored from conversation messages with `meta.kind = 'workspace_agent'` (filtered out of the normal chat timeline). Tool calls are not persisted by the backend, so restored turns show prompt + final answer.
++- Terminal: streamed runner, not a PTY (each command is a fresh shell; working-folder field). stdout/stderr/exit code, background, stdin, Ctrl+C, kill, cancel.
++- Files/Editor/Preview as described in the task; save uses the backend `version` check (409 → reload/overwrite). Preview URL appears only after the backend confirms the port is listening; WebView (https only) with external-browser fallback.
++
++## Not verified
++Live E2B behaviour and on-device UX were not tested (no production credentials/device). Backend notes: preview URL is an unsigned capability URL; the web chat timeline does not filter `workspace_agent` rows (mobile does).
+diff --git a/package-lock.json b/package-lock.json
+index 67a1327..2a28c47 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -48,6 +48,7 @@
+         "react-native-screens": "~4.30.1",
+         "react-native-url-polyfill": "^4.0.0",
+         "react-native-web": "~0.21.4",
++        "react-native-webview": "14.0.1",
+         "react-native-worklets": "0.13.0"
+       },
+       "devDependencies": {
+@@ -17327,6 +17328,32 @@
+       "integrity": "sha512-rkpe71W0N0c0Xz6QD0eJETuWAJGnJ9afsl1srmwPrI+yBCkge5EycXXbYRyvL29zZVUWQCY7InPRCv3GDXuZNw==",
+       "license": "MIT"
+     },
++    "node_modules/react-native-webview": {
++      "version": "14.0.1",
++      "resolved": "https://registry.npmjs.org/react-native-webview/-/react-native-webview-14.0.1.tgz",
++      "integrity": "sha512-lBUuvFk459Mo+5vUNqwzGvn+I8rDJE6zvOulG2hWWudeEOJfWTsQwOfuYnRu+27djUIXrESFfC+EQE3PGu+FWA==",
++      "license": "MIT",
++      "dependencies": {
++        "escape-string-regexp": "^4.0.0",
++        "invariant": "2.2.4"
++      },
++      "peerDependencies": {
++        "react": "*",
++        "react-native": "*"
++      }
++    },
++    "node_modules/react-native-webview/node_modules/escape-string-regexp": {
++      "version": "4.0.0",
++      "resolved": "https://registry.npmjs.org/escape-string-regexp/-/escape-string-regexp-4.0.0.tgz",
++      "integrity": "sha512-TtpcNJ3XAzx3Gq8sWRzJaVajRs0uVxA2YAkdb1jm2YkPz4G6egUFAyA3n5vtEIZefPk5Wa4UXbKuS5fKkJWdgA==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=10"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/sindresorhus"
++      }
++    },
+     "node_modules/react-native-worklets": {
+       "version": "0.13.0",
+       "resolved": "https://registry.npmjs.org/react-native-worklets/-/react-native-worklets-0.13.0.tgz",
+diff --git a/package.json b/package.json
+index 8437ed7..147e587 100644
+--- a/package.json
++++ b/package.json
+@@ -43,6 +43,7 @@
+     "react-native-screens": "~4.30.1",
+     "react-native-url-polyfill": "^4.0.0",
+     "react-native-web": "~0.21.4",
++    "react-native-webview": "14.0.1",
+     "react-native-worklets": "0.13.0"
+   },
+   "devDependencies": {
+diff --git a/src/app/(app)/_layout.tsx b/src/app/(app)/_layout.tsx
+index 3fc6e77..2b71fbd 100644
+--- a/src/app/(app)/_layout.tsx
++++ b/src/app/(app)/_layout.tsx
+@@ -7,6 +7,7 @@ export default function AppLayout() {
+     <Stack screenOptions={{ headerStyle: { backgroundColor: colors.background }, headerTintColor: colors.foreground, headerShadowVisible: false, contentStyle: { backgroundColor: colors.background } }}>
+       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+       <Stack.Screen name="chat/[id]" options={{ headerShown: false }} />
++      <Stack.Screen name="workspace/[id]" options={{ headerShown: false }} />
+       <Stack.Screen name="plans" options={{ title: 'Plans & credits' }} />
+       <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+       <Stack.Screen name="usage" options={{ title: 'Usage' }} />
+diff --git a/src/app/(app)/workspace/[id].tsx b/src/app/(app)/workspace/[id].tsx
+new file mode 100644
+index 0000000..0098a42
+--- /dev/null
++++ b/src/app/(app)/workspace/[id].tsx
+@@ -0,0 +1,5 @@
++import { useLocalSearchParams } from 'expo-router';
++import { WorkspaceScreen } from '@/features/workspace/WorkspaceScreen';
++
++/** `[id]` is the CONVERSATION id (the backend maps one conversation to one workspace). */
++export default function WorkspaceRoute() { const { id } = useLocalSearchParams<{ id: string }>(); return <WorkspaceScreen conversationId={id} />; }
+diff --git a/src/features/chat/ChatScreen.tsx b/src/features/chat/ChatScreen.tsx
+index 858f6d1..e91c72b 100644
+--- a/src/features/chat/ChatScreen.tsx
++++ b/src/features/chat/ChatScreen.tsx
+@@ -1,6 +1,6 @@
+ import { useEffect, useRef, useState } from 'react';
+ import { router } from 'expo-router';
+-import { FlatList, Pressable, Share, View } from 'react-native';
++import { Alert, FlatList, Pressable, Share, View } from 'react-native';
+ import { Ionicons } from '@expo/vector-icons';
+ import * as Clipboard from 'expo-clipboard';
+ import { AssistantMessage, Composer, EmptyState, ErrorBanner, IconButton, Logo, ModelPicker, ProviderLogo, Screen, Text, UserBubble, type PendingAttachment } from '@/components';
+@@ -17,6 +17,7 @@ import { Sheet } from '@/components/Sheet';
+ import { ListRow } from '@/components/ListRow';
+ import { pickDocument, pickImage, takePhoto } from './pickFile';
+ import { useChatSession, type Turn } from './useChatSession';
++import { workspaceEntryMode } from '@/features/workspace/workspaceLogic';
+ 
+ const STARTERS = ['Explain photosynthesis simply', 'Make a 10 question quiz on Pakistan history', 'Help me plan my study week'];
+ 
+@@ -45,6 +46,14 @@ export function ChatScreen({ id }: { id?: string }) {
+   const selectedModels = m.selected.map((sid) => m.models.find((x) => x.id === sid)).filter((x): x is NonNullable<typeof x> => !!x);
+   const label = selectedModels.length > 1 ? `${selectedModels.length} models` : selectedModels[0] ? (selectedModels[0].id === 'auto' ? 'Ilm AI Auto' : cleanModelName(selectedModels[0].name)) : 'Choose model';
+   const canThink = m.featureState('text_chat') === 'active';
++  // AI Workspace entry: the backend feature list is the only source of truth (hidden -> absent from the list -> no entry).
++  const workspaceState = workspaceEntryMode(m.featureState('ai_workspace'));
++  const openWorkspace = () => {
++    if (workspaceState === 'plan_locked') { router.push('/plans'); return; }
++    if (workspaceState === 'coming_soon') { Alert.alert('AI Workspace is coming soon', 'It will appear here once it is switched on for your account.'); return; }
++    if (!chat.conversationId) { Alert.alert('Start a chat first', 'Each chat gets its own Linux workspace. Send a message, then open the Workspace for this chat.'); return; }
++    router.push(`/workspace/${chat.conversationId}` as never);
++  };
+   const fileState = m.featureState('file_upload');
+   const voiceState = m.featureState('voice_input');
+ 
+@@ -130,6 +139,7 @@ export function ChatScreen({ id }: { id?: string }) {
+           <Text variant="label" numberOfLines={1} style={{ flex: 1 }}>{m.loading ? 'Loading models…' : label}</Text>
+           <Ionicons name="chevron-down" size={16} color={colors.mutedForeground} />
+         </Pressable>
++        {workspaceState !== 'hidden' ? <IconButton icon={workspaceState === 'plan_locked' ? 'lock-closed-outline' : 'terminal-outline'} label="AI Workspace" onPress={openWorkspace} /> : null}
+         <IconButton icon="create-outline" label="New chat" onPress={() => { chat.reset(); setAttachments([]); }} />
+       </View>
+ 
+diff --git a/src/features/chat/useChatSession.ts b/src/features/chat/useChatSession.ts
+index d1211a1..3dfba14 100644
+--- a/src/features/chat/useChatSession.ts
++++ b/src/features/chat/useChatSession.ts
+@@ -1,7 +1,7 @@
+ import { useCallback, useMemo, useRef, useState } from 'react';
+ import { ApiError, chatApi, conversationsApi, toMessage } from '@/services/api';
+ import type { MessageRow, ThinkingEffort } from '@/types/api';
+-import { groupMessages } from '@/utils/history';
++import { groupMessages, WORKSPACE_KIND } from '@/utils/history';
+ 
+ export type LiveAnswer = { key: string; turn: string; model: string; actualModel?: string; content: string; status: 'streaming' | 'done' | 'error'; error?: string };
+ export type DisplayAnswer = { key: string; id?: string; model: string | null; content: string; streaming: boolean; error?: string; summary?: string };
+@@ -78,7 +78,7 @@ export function useChatSession(initialId?: string) {
+       const fresh = await load(cid);
+       setLive((l) => l.filter((a) => a.turn !== umid || a.status === 'error'));
+       if (fresh && !multi) {
+-        const last = [...fresh].reverse().find((m) => m.role === 'assistant');
++        const last = [...fresh].reverse().find((m) => m.role === 'assistant' && m.meta?.kind !== WORKSPACE_KIND);
+         if (last && !ac.signal.aborted) chatApi.suggest(userRow.content, last.content).then(setSuggestions).catch(() => undefined);
+       }
+     } catch (e) {
+diff --git a/src/features/workspace/AiTab.tsx b/src/features/workspace/AiTab.tsx
+new file mode 100644
+index 0000000..9277363
+--- /dev/null
++++ b/src/features/workspace/AiTab.tsx
+@@ -0,0 +1,86 @@
++import { useEffect, useRef, useState } from 'react';
++import { FlatList, Pressable, View } from 'react-native';
++import { Ionicons } from '@expo/vector-icons';
++import { AssistantMessage, Composer, EmptyState, ErrorBanner, ModelPicker, ProviderLogo, Text, UserBubble } from '@/components';
++import type { ModelInfo } from '@/types/api';
++import { cleanModelName } from '@/utils/provider';
++import { useTheme } from '@/theme/ThemeProvider';
++import { radius } from '@/theme/tokens';
++import { useStore } from './store';
++import type { AgentSession } from './sessions';
++import type { AgentTurn } from './workspaceLogic';
++import { MONO } from './ui';
++
++const STARTERS = ['Inspect this project and explain its structure', 'Create a responsive login page', 'Install the required dependencies', 'Run the app and show me its preview'];
++
++const STATUS_TEXT: Record<AgentTurn['status'], string | null> = {
++  running: 'Working…', done: 'Finished', limit: 'Stopped at the step limit — the task may be incomplete', error: 'Failed', cancelled: 'Stopped by you',
++  unconfirmed: 'Connection ended without a completion signal — outcome not confirmed', restored: null,
++};
++
++function Turn({ t }: { t: AgentTurn }) {
++  const { colors } = useTheme();
++  const tone = t.status === 'error' || t.status === 'unconfirmed' || t.status === 'limit' ? colors.danger : colors.mutedForeground;
++  const earlier = t.texts.length > 1 ? t.texts.slice(0, -1) : [];
++  return (
++    <View style={{ gap: 8, marginBottom: 20 }}>
++      {t.prompt ? <UserBubble text={t.prompt} /> : null}
++      {t.steps.map((s) => (
++        <View key={s.id} style={{ borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: radius.md, padding: 10, gap: 4 }}>
++          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
++            <Ionicons name={s.name.startsWith('terminal') ? 'terminal-outline' : s.name.startsWith('preview') ? 'eye-outline' : 'document-text-outline'} size={15} color={colors.primary} />
++            <Text variant="label" style={{ flex: 1 }}>{s.name}</Text>
++            {s.result ? <Ionicons name={s.result.ok ? 'checkmark-circle' : 'close-circle'} size={16} color={s.result.ok ? colors.success : colors.danger} /> : <Text variant="caption" muted>running…</Text>}
++          </View>
++          <Text style={MONO} muted selectable numberOfLines={4}>{s.summary}</Text>
++          {s.result ? <Text style={MONO} color={s.result.ok ? colors.mutedForeground : colors.danger} selectable numberOfLines={12}>{s.result.text}</Text> : null}
++        </View>
++      ))}
++      {earlier.map((x, i) => <AssistantMessage key={i} content={x} />)}
++      {t.final ? <AssistantMessage content={t.final} /> : null}
++      {t.status === 'running' && !t.final ? <AssistantMessage content="" streaming /> : null}
++      {t.error ? <Text variant="caption" color={colors.danger}>{t.error}</Text> : null}
++      {STATUS_TEXT[t.status] ? <Text variant="caption" color={tone}>{t.status === 'done' ? '✓ ' : ''}{STATUS_TEXT[t.status]}</Text> : null}
++      {t.status === 'restored' && !t.steps.length ? <Text variant="caption" muted>Saved answer. Tool-call logs are only shown while a run is live; the backend stores the prompt and final answer.</Text> : null}
++    </View>
++  );
++}
++
++export function AiTab({ agent, ready, models, modelsLoading, model, onModel }: { agent: AgentSession; ready: boolean; models: ModelInfo[]; modelsLoading: boolean; model: string; onModel: (id: string) => void }) {
++  const { colors } = useTheme();
++  const s = useStore(agent);
++  const [text, setText] = useState('');
++  const [pick, setPick] = useState(false);
++  const list = useRef<FlatList<AgentTurn>>(null);
++  useEffect(() => { void agent.loadHistory(); }, [agent]);
++  const picked = models.find((m) => m.id === model);
++  const label = model === 'auto' ? 'Ilm AI Auto' : picked ? cleanModelName(picked.name) : model;
++  const send = (override?: string) => { const body = (override ?? text).trim(); if (!body || !ready) return; setText(''); void agent.run(body, model); };
++
++  return (
++    <View style={{ flex: 1 }}>
++      <FlatList ref={list} data={s.turns} keyExtractor={(t) => t.requestId} renderItem={({ item }) => <Turn t={item} />} keyboardShouldPersistTaps="handled"
++        onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })} contentContainerStyle={{ padding: 16, flexGrow: 1 }}
++        ListEmptyComponent={s.loadingHistory ? <Text muted style={{ textAlign: 'center', padding: 24 }}>Loading workspace conversation…</Text> : (
++          <View style={{ flex: 1, justifyContent: 'center' }}>
++            <EmptyState icon="sparkles-outline" title="Build with the workspace agent" message="It can read and write files, run commands, install packages and start servers in this chat's Linux workspace." />
++            <View style={{ gap: 8, paddingHorizontal: 8 }}>
++              {STARTERS.map((x) => (
++                <Pressable key={x} disabled={!ready} onPress={() => send(x)} style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 12, backgroundColor: colors.card, opacity: ready ? 1 : 0.5 }}><Text variant="caption">{x}</Text></Pressable>
++              ))}
++            </View>
++          </View>
++        )} />
++      {s.error ? <View style={{ paddingHorizontal: 12 }}><ErrorBanner message={s.error} onRetry={() => void agent.loadHistory()} /></View> : null}
++      <Pressable onPress={() => setPick(true)} accessibilityRole="button" accessibilityLabel="Choose model for the workspace agent" disabled={s.running}
++        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginLeft: 14, marginTop: 6, paddingHorizontal: 10, height: 32, borderRadius: 16, backgroundColor: colors.muted, opacity: s.running ? 0.5 : 1 }}>
++        <ProviderLogo provider={picked?.provider ?? 'ilmai'} size={20} />
++        <Text variant="caption" numberOfLines={1}>{modelsLoading ? 'Loading models…' : label}</Text>
++        <Ionicons name="chevron-down" size={14} color={colors.mutedForeground} />
++      </Pressable>
++      <Composer value={text} onChangeText={setText} onSend={() => send()} onStop={() => agent.cancel()} busy={s.running} disabled={!ready || modelsLoading}
++        placeholder={ready ? 'Ask the agent to work in this workspace' : 'Waiting for the workspace…'} />
++      <ModelPicker visible={pick} onClose={() => setPick(false)} models={models} selected={[model]} onToggle={onModel} max={1} />
++    </View>
++  );
++}
+diff --git a/src/features/workspace/EditorTab.tsx b/src/features/workspace/EditorTab.tsx
+new file mode 100644
+index 0000000..0972ede
+--- /dev/null
++++ b/src/features/workspace/EditorTab.tsx
+@@ -0,0 +1,43 @@
++import { Platform, TextInput, View } from 'react-native';
++import { Button, EmptyState, ErrorBanner, Text } from '@/components';
++import { useTheme } from '@/theme/ThemeProvider';
++import { radius } from '@/theme/tokens';
++import { useStore } from './store';
++import type { EditorSession } from './sessions';
++import { fmtBytes } from './workspaceLogic';
++import { MONO } from './ui';
++
++export function EditorTab({ editor, onBrowse }: { editor: EditorSession; onBrowse: () => void }) {
++  const { colors } = useTheme();
++  const s = useStore(editor);
++  if (!s.path) return <EmptyState icon="code-slash-outline" title="No file open" message="Pick a file in the Files tab to edit it." actionLabel="Browse files" onAction={onBrowse} />;
++  const dirty = editor.dirty;
++  const readOnly = editor.readOnly;
++  const lines = s.text.length ? s.text.split('\n').length : 0;
++  return (
++    <View style={{ flex: 1, padding: 10, gap: 8 }}>
++      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
++        <View style={{ flex: 1 }}>
++          <Text variant="label" numberOfLines={1} style={MONO}>{s.path}{dirty ? ' •' : ''}</Text>
++          <Text variant="caption" muted>
++            {s.file ? fmtBytes(s.file.size) : ''}{s.file ? ` · ${lines} lines` : ''}{readOnly && s.file ? ` · read-only (${s.file.binary ? 'binary' : 'too large to edit here'})` : ''}{s.saving ? ' · saving…' : dirty ? ' · unsaved changes' : s.savedAt ? ' · saved to workspace' : ''}
++          </Text>
++        </View>
++        <Button title="Reload" variant="outline" onPress={() => void editor.reload()} disabled={s.loading || s.saving} style={{ minHeight: 38 }} />
++        <Button title="Save" onPress={() => void editor.save()} disabled={!dirty || readOnly} loading={s.saving} style={{ minHeight: 38 }} />
++      </View>
++      {s.error ? <ErrorBanner message={s.error} onRetry={s.conflict ? () => void editor.reload() : undefined} /> : null}
++      {s.conflict ? (
++        <View style={{ flexDirection: 'row', gap: 8 }}>
++          <Button title="Reload latest (discard mine)" variant="outline" onPress={() => void editor.reload()} style={{ minHeight: 36, flex: 1 }} />
++          <Button title="Overwrite" variant="danger" onPress={() => void editor.save(true)} style={{ minHeight: 36 }} />
++        </View>
++      ) : null}
++      {s.loading ? <Text muted>Opening file…</Text> : (
++        <TextInput value={s.text} onChangeText={(t) => editor.edit(t)} editable={!readOnly} multiline scrollEnabled textAlignVertical="top" autoCapitalize="none" autoCorrect={false} spellCheck={false}
++          autoComplete="off" importantForAutofill="no" keyboardType={Platform.OS === 'android' ? 'visible-password' : 'default'} accessibilityLabel={`Editing ${s.path}`}
++          style={[MONO, { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: 10, color: colors.foreground, backgroundColor: colors.card, fontSize: 13, lineHeight: 19, writingDirection: 'ltr' }]} />
++      )}
++    </View>
++  );
++}
+diff --git a/src/features/workspace/FilesTab.tsx b/src/features/workspace/FilesTab.tsx
+new file mode 100644
+index 0000000..f78715e
+--- /dev/null
++++ b/src/features/workspace/FilesTab.tsx
+@@ -0,0 +1,131 @@
++import { useEffect, useState } from 'react';
++import { ActivityIndicator, Alert, FlatList, Pressable, View } from 'react-native';
++import { Ionicons } from '@expo/vector-icons';
++import { File } from 'expo-file-system';
++import { Button, EmptyState, ErrorBanner, IconButton, ListRow, Sheet, Text, TextField } from '@/components';
++import { pickDocument } from '@/features/chat/pickFile';
++import { toMessage, workspaceApi } from '@/services/api';
++import { shareBytes } from '@/utils/files';
++import { useTheme } from '@/theme/ThemeProvider';
++import type { FileEntry, SearchHit } from '@/types/workspace';
++import { fmtBytes, joinPath, parentPath, validEntryName } from './workspaceLogic';
++
++const UPLOAD_LIMIT = 25 * 1024 * 1024; // mirrors the backend UPLOAD_LIMIT_BYTES; the backend remains the authority
++
++type Prompt = { kind: 'file' } | { kind: 'dir' } | { kind: 'rename'; entry: FileEntry } | null;
++
++export function FilesTab({ workspaceId, ready, onOpen }: { workspaceId: string; ready: boolean; onOpen: (path: string) => void }) {
++  const { colors } = useTheme();
++  const [dir, setDir] = useState('.');
++  const [listing, setListing] = useState<{ dir: string; tick: number; entries: FileEntry[]; error: string | null } | null>(null);
++  const [tick, setTick] = useState(0);
++  const [actionError, setActionError] = useState<string | null>(null);
++  const [busy, setBusy] = useState<string | null>(null);
++  const [q, setQ] = useState('');
++  const [hits, setHits] = useState<SearchHit[] | null>(null);
++  const [menu, setMenu] = useState<FileEntry | null>(null);
++  const [prompt, setPrompt] = useState<Prompt>(null);
++  const [name, setName] = useState('');
++
++  // Listing state is derived from the latest finished request, so no setState runs synchronously inside the effect.
++  useEffect(() => {
++    if (!ready) return;
++    let alive = true;
++    workspaceApi.list(workspaceId, dir)
++      .then((entries) => { if (alive) setListing({ dir, tick, entries, error: null }); })
++      .catch((e: unknown) => { if (alive) setListing({ dir, tick, entries: [], error: toMessage(e) }); });
++    return () => { alive = false; };
++  }, [workspaceId, ready, dir, tick]);
++  const current = listing && listing.dir === dir ? listing : null;
++  const loading = ready && (!current || current.tick !== tick);
++  const entries = current?.entries ?? [];
++  const error = actionError ?? current?.error ?? null;
++  const setError = setActionError;
++  const load = async () => { setActionError(null); setTick((t) => t + 1); };
++
++  const act = async (label: string, fn: () => Promise<unknown>) => {
++    setBusy(label); setError(null);
++    try { await fn(); await load(); } catch (e) { setError(toMessage(e)); } finally { setBusy(null); }
++  };
++
++  const submitPrompt = () => {
++    const p = prompt; const v = name.trim(); if (!p || !v) return;
++    if (p.kind !== 'rename' && !validEntryName(v)) { setError('Names cannot contain / or \\.'); return; }
++    setPrompt(null); setName('');
++    if (p.kind === 'dir') void act('Creating folder…', () => workspaceApi.mkdir(workspaceId, joinPath(dir, v)));
++    else if (p.kind === 'file') void act('Creating file…', () => workspaceApi.write(workspaceId, joinPath(dir, v), ''));
++    else void act('Moving…', () => workspaceApi.move(workspaceId, p.entry.path, v));
++  };
++
++  const upload = async () => {
++    setError(null);
++    const f = await pickDocument().catch(() => null);
++    if (!f) return;
++    await act('Uploading…', async () => {
++      const bytes = await new File(f.uri).bytes();
++      if (bytes.byteLength === 0) throw new Error('That file is empty.');
++      if (bytes.byteLength > UPLOAD_LIMIT) throw new Error('That file is larger than the 25 MB workspace upload limit.');
++      await workspaceApi.upload(workspaceId, joinPath(dir, f.name), bytes);
++    });
++  };
++  const download = (e: FileEntry) => act('Downloading…', async () => { await shareBytes(await workspaceApi.download(workspaceId, e.path), e.name, 'application/octet-stream'); });
++  const confirmDelete = (e: FileEntry) => Alert.alert(`Delete ${e.kind === 'dir' ? 'folder' : 'file'}?`, `${e.path}\n\nThis permanently removes it from the workspace${e.kind === 'dir' ? ' (including everything inside)' : ''}.`, [
++    { text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => void act('Deleting…', () => workspaceApi.remove(workspaceId, e.path)) },
++  ]);
++  const search = async () => {
++    if (!q.trim()) { setHits(null); return; }
++    setError(null); setBusy('Searching…');
++    try { setHits(await workspaceApi.search(workspaceId, q.trim())); } catch (e) { setError(toMessage(e)); } finally { setBusy(null); }
++  };
++  const open = (e: FileEntry) => { setMenu(null); if (e.kind === 'dir') { setDir(e.path); setHits(null); } else onOpen(e.path); };
++
++  return (
++    <View style={{ flex: 1, padding: 10, gap: 8 }}>
++      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
++        <IconButton icon="arrow-up" label="Up one folder" disabled={dir === '.'} onPress={() => setDir(parentPath(dir))} />
++        <Text variant="caption" muted numberOfLines={1} style={{ flex: 1 }}>/workspace{dir === '.' ? '' : `/${dir}`}</Text>
++        <IconButton icon="refresh" label="Refresh" onPress={() => void load()} disabled={!ready} />
++        <IconButton icon="cloud-upload-outline" label="Upload file" onPress={() => void upload()} disabled={!ready || !!busy} />
++        <IconButton icon="document-outline" label="New file" onPress={() => { setName(''); setPrompt({ kind: 'file' }); }} disabled={!ready} />
++        <IconButton icon="folder-open-outline" label="New folder" onPress={() => { setName(''); setPrompt({ kind: 'dir' }); }} disabled={!ready} />
++      </View>
++      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
++        <View style={{ flex: 1 }}><TextField value={q} onChangeText={setQ} placeholder="Search file contents" autoCapitalize="none" autoCorrect={false} returnKeyType="search" onSubmitEditing={() => void search()} /></View>
++        <Button title={hits ? 'Close' : 'Search'} variant="outline" onPress={() => (hits ? (setHits(null), setQ('')) : void search())} disabled={!ready} />
++      </View>
++      {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
++      {busy ? <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><ActivityIndicator color={colors.primary} /><Text variant="caption" muted>{busy}</Text></View> : null}
++      {hits ? (
++        <FlatList data={hits} keyExtractor={(h, i) => `${h.path}:${h.line}:${i}`} keyboardShouldPersistTaps="handled"
++          ListEmptyComponent={<Text muted style={{ padding: 16, textAlign: 'center' }}>No matches.</Text>}
++          renderItem={({ item }) => <ListRow title={`${item.path}:${item.line}`} subtitle={item.text.trim()} onPress={() => onOpen(item.path)} />} />
++      ) : (
++        <FlatList data={entries} keyExtractor={(e) => e.path} refreshing={loading} onRefresh={() => void load()} keyboardShouldPersistTaps="handled"
++          ListEmptyComponent={loading ? undefined : <EmptyState icon="folder-open-outline" title={ready ? 'This folder is empty' : 'Workspace not ready'} message={ready ? 'Create a file, upload one, or ask the AI to build something.' : 'Files appear once the workspace is connected.'} />}
++          renderItem={({ item }) => (
++            <ListRow title={item.name} subtitle={item.kind === 'dir' ? 'Folder' : fmtBytes(item.size)} onPress={() => open(item)} onLongPress={() => setMenu(item)}
++              leading={<Ionicons name={item.kind === 'dir' ? 'folder' : 'document-text-outline'} size={22} color={item.kind === 'dir' ? colors.primary : colors.mutedForeground} />}
++              trailing={<Pressable onPress={() => setMenu(item)} hitSlop={10} accessibilityLabel={`Actions for ${item.name}`}><Ionicons name="ellipsis-vertical" size={18} color={colors.mutedForeground} /></Pressable>} />
++          )} />
++      )}
++
++      <Sheet visible={!!menu} onClose={() => setMenu(null)} title={menu?.name} height="46%">
++        {menu ? (
++          <View style={{ paddingHorizontal: 8 }}>
++            <ListRow title={menu.kind === 'dir' ? 'Open folder' : 'Open in editor'} leading={<Ionicons name="open-outline" size={22} color={colors.foreground} />} onPress={() => open(menu)} />
++            <ListRow title="Rename / move" subtitle="Enter a new path relative to the workspace root" leading={<Ionicons name="create-outline" size={22} color={colors.foreground} />} onPress={() => { const e = menu; setMenu(null); setName(e.path); setPrompt({ kind: 'rename', entry: e }); }} />
++            {menu.kind === 'file' ? <ListRow title="Download / share" leading={<Ionicons name="download-outline" size={22} color={colors.foreground} />} onPress={() => { const e = menu; setMenu(null); void download(e); }} /> : null}
++            <ListRow title="Delete" leading={<Ionicons name="trash-outline" size={22} color={colors.danger} />} onPress={() => { const e = menu; setMenu(null); confirmDelete(e); }} />
++          </View>
++        ) : null}
++      </Sheet>
++      <Sheet visible={!!prompt} onClose={() => setPrompt(null)} title={prompt?.kind === 'dir' ? 'New folder' : prompt?.kind === 'file' ? 'New file' : 'Rename / move'} height="36%">
++        <View style={{ padding: 16, gap: 12 }}>
++          <TextField value={name} onChangeText={setName} autoFocus autoCapitalize="none" autoCorrect={false} spellCheck={false} onSubmitEditing={submitPrompt}
++            placeholder={prompt?.kind === 'rename' ? 'new/path/name.ext' : prompt?.kind === 'dir' ? 'folder-name' : 'file-name.ext'} label={prompt?.kind === 'rename' ? 'New path' : `Created in /workspace${dir === '.' ? '' : `/${dir}`}`} />
++          <Button title={prompt?.kind === 'rename' ? 'Move' : 'Create'} onPress={submitPrompt} disabled={!name.trim()} />
++        </View>
++      </Sheet>
++    </View>
++  );
++}
+diff --git a/src/features/workspace/PreviewTab.tsx b/src/features/workspace/PreviewTab.tsx
+new file mode 100644
+index 0000000..f934819
+--- /dev/null
++++ b/src/features/workspace/PreviewTab.tsx
+@@ -0,0 +1,52 @@
++import { useState } from 'react';
++import { ActivityIndicator, Linking, View } from 'react-native';
++import { WebView } from 'react-native-webview';
++import * as WebBrowser from 'expo-web-browser';
++import { Button, EmptyState, ErrorBanner, Text, TextField } from '@/components';
++import { toMessage, workspaceApi } from '@/services/api';
++import { useTheme } from '@/theme/ThemeProvider';
++import { radius } from '@/theme/tokens';
++import { validPortInput } from './workspaceLogic';
++
++export function PreviewTab({ workspaceId, ready }: { workspaceId: string; ready: boolean }) {
++  const { colors } = useTheme();
++  const [port, setPort] = useState('3000');
++  const [url, setUrl] = useState<string | null>(null);
++  const [busy, setBusy] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const [webError, setWebError] = useState<string | null>(null);
++  const [reloadKey, setReloadKey] = useState(0);
++
++  const load = async () => {
++    const n = validPortInput(port);
++    if (n === null) { setError('Enter a port between 1024 and 65535 (49982/49983 are reserved).'); return; }
++    setBusy(true); setError(null); setWebError(null);
++    try { const r = await workspaceApi.preview(workspaceId, n); setUrl(r.url); } // the backend returns a URL only after confirming the port is listening
++    catch (e) { setUrl(null); setError(toMessage(e)); } finally { setBusy(false); }
++  };
++  const external = () => { if (!url) return; WebBrowser.openBrowserAsync(url).catch(() => Linking.openURL(url).catch(() => setError('Could not open the browser.'))); };
++
++  return (
++    <View style={{ flex: 1, padding: 10, gap: 8 }}>
++      <Text variant="caption" muted>Start a dev server in the Terminal (background mode, bind to 0.0.0.0), then enter its port. The preview only loads after the backend confirms something is listening.</Text>
++      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
++        <View style={{ width: 110 }}><TextField label="Port" value={port} onChangeText={setPort} keyboardType="number-pad" maxLength={5} /></View>
++        <Button title="Load preview" onPress={() => void load()} loading={busy} disabled={!ready} />
++        {url ? <Button title="Reload" variant="outline" onPress={() => { setWebError(null); setReloadKey((k) => k + 1); }} /> : null}
++        {url ? <Button title="Browser" variant="outline" onPress={external} /> : null}
++      </View>
++      {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
++      {url ? (
++        <View style={{ flex: 1, borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff' }}>
++          {webError ? (
++            <EmptyState icon="alert-circle-outline" title="Preview could not be displayed here" message={webError} actionLabel="Open in browser" onAction={external} />
++          ) : (
++            <WebView key={reloadKey} source={{ uri: url }} originWhitelist={['https://*']} javaScriptEnabled domStorageEnabled setSupportMultipleWindows={false} startInLoadingState
++              renderLoading={() => <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={colors.primary} /></View>}
++              onError={(e) => setWebError(e.nativeEvent.description || 'The page failed to load.')} onHttpError={(e) => setWebError(`The server responded with HTTP ${e.nativeEvent.statusCode}.`)} />
++          )}
++        </View>
++      ) : <View style={{ flex: 1, justifyContent: 'center' }}><EmptyState icon="eye-outline" title="No preview loaded" message="Run your app, then tap Load preview." /></View>}
++    </View>
++  );
++}
+diff --git a/src/features/workspace/TerminalTab.tsx b/src/features/workspace/TerminalTab.tsx
+new file mode 100644
+index 0000000..3e1c81c
+--- /dev/null
++++ b/src/features/workspace/TerminalTab.tsx
+@@ -0,0 +1,69 @@
++import { useRef, useState } from 'react';
++import { FlatList, Pressable, TextInput, View } from 'react-native';
++import * as Clipboard from 'expo-clipboard';
++import { Button, ErrorBanner, Text } from '@/components';
++import { useTheme } from '@/theme/ThemeProvider';
++import { radius } from '@/theme/tokens';
++import { useStore } from './store';
++import type { TerminalSession } from './sessions';
++import { bufferText, type TermLine } from './workspaceLogic';
++import { MONO } from './ui';
++
++export function TerminalTab({ term, ready }: { term: TerminalSession; ready: boolean }) {
++  const { colors } = useTheme();
++  const s = useStore(term);
++  const [cmd, setCmd] = useState('');
++  const [bg, setBg] = useState(false);
++  const list = useRef<FlatList<TermLine>>(null);
++  const data = s.buffer.partial ? [...s.buffer.lines, { id: -1, kind: s.buffer.partial.kind, text: s.buffer.partial.text }] : s.buffer.lines;
++  const color = { out: colors.foreground, err: colors.danger, in: colors.primary, sys: colors.mutedForeground };
++  const submit = () => {
++    const c = cmd.trim(); if (!c || !ready) return;
++    setCmd('');
++    if (s.running) void term.sendInput(c); else void term.run(c, bg);
++  };
++  return (
++    <View style={{ flex: 1, padding: 10, gap: 8 }}>
++      <Text variant="caption" muted>Streamed command runner — not an interactive terminal (no PTY). Each command runs in a fresh shell, so <Text variant="caption" style={MONO}>cd</Text> does not persist; set the working folder below.</Text>
++      <FlatList ref={list} data={data} keyExtractor={(l) => String(l.id)} initialNumToRender={40} windowSize={9} removeClippedSubviews
++        onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
++        style={{ flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, backgroundColor: colors.card }} contentContainerStyle={{ padding: 10 }}
++        ListEmptyComponent={<Text style={MONO} muted>{ready ? 'Run a command, e.g. node -v or ls -la' : 'Waiting for the workspace…'}</Text>}
++        renderItem={({ item }) => <Text style={MONO} color={color[item.kind]} selectable>{item.text || ' '}</Text>} />
++      {s.error ? <ErrorBanner message={s.error} /> : null}
++      {s.background.length ? (
++        <View style={{ gap: 6 }}>
++          {s.background.map((p) => (
++            <View key={p.pid} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: colors.card }}>
++              <Text variant="caption" style={{ flex: 1 }} numberOfLines={1}>pid {p.pid} · {p.command}</Text>
++              <Pressable onPress={() => void term.interrupt(p.pid)} hitSlop={8}><Text variant="label" color={colors.primary}>Ctrl+C</Text></Pressable>
++              <Pressable onPress={() => void term.kill(p.pid)} hitSlop={8}><Text variant="label" color={colors.danger}>Kill</Text></Pressable>
++            </View>
++          ))}
++        </View>
++      ) : null}
++      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
++        <Text variant="caption" muted>Folder</Text>
++        <TextInput value={s.cwd} onChangeText={(v) => term.setCwd(v.trim() || '.')} editable={!s.running} autoCapitalize="none" autoCorrect={false} spellCheck={false}
++          style={[MONO, { flex: 1, height: 34, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 8, color: colors.foreground, backgroundColor: colors.card }]} accessibilityLabel="Working folder" />
++        <Pressable onPress={() => setBg((v) => !v)} disabled={s.running} accessibilityRole="switch" accessibilityState={{ checked: bg }}
++          style={{ paddingHorizontal: 10, height: 34, borderRadius: 17, justifyContent: 'center', borderWidth: 1, borderColor: bg ? colors.primary : colors.border, backgroundColor: bg ? colors.accent : colors.card }}>
++          <Text variant="caption" color={bg ? colors.accentForeground : colors.mutedForeground}>Background</Text>
++        </Pressable>
++      </View>
++      <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
++        <TextInput value={cmd} onChangeText={setCmd} editable={ready} placeholder={s.running ? 'Send input to the running process' : 'Command'} placeholderTextColor={colors.mutedForeground}
++          autoCapitalize="none" autoCorrect={false} spellCheck={false} onSubmitEditing={submit} returnKeyType="send" accessibilityLabel="Command"
++          style={[MONO, { flex: 1, minHeight: 44, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, paddingHorizontal: 12, color: colors.foreground, backgroundColor: colors.card, fontSize: 14 }]} />
++        <Button title={s.running ? 'Send' : 'Run'} onPress={submit} disabled={!ready || !cmd.trim()} />
++      </View>
++      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
++        <Button title="Ctrl+C" variant="outline" disabled={!s.running} onPress={() => void term.interrupt()} style={{ minHeight: 36 }} />
++        <Button title="Cancel" variant="outline" disabled={!s.running} onPress={() => term.cancel()} style={{ minHeight: 36 }} />
++        <Button title="Kill" variant="danger" disabled={!s.running} onPress={() => void term.kill()} style={{ minHeight: 36 }} />
++        <Button title="Copy" variant="ghost" disabled={!data.length} onPress={() => void Clipboard.setStringAsync(bufferText(s.buffer))} style={{ minHeight: 36 }} />
++        <Button title="Clear" variant="ghost" disabled={!data.length || s.running} onPress={() => term.clear()} style={{ minHeight: 36 }} />
++      </View>
++    </View>
++  );
++}
+diff --git a/src/features/workspace/WorkspaceScreen.tsx b/src/features/workspace/WorkspaceScreen.tsx
+new file mode 100644
+index 0000000..0a294ff
+--- /dev/null
++++ b/src/features/workspace/WorkspaceScreen.tsx
+@@ -0,0 +1,207 @@
++import { useCallback, useEffect, useMemo, useState } from 'react';
++import { ActivityIndicator, Alert, AppState, Keyboard, Pressable, View } from 'react-native';
++import { router, useNavigation } from 'expo-router';
++import { Ionicons } from '@expo/vector-icons';
++import { Button, Card, EmptyState, ErrorBanner, IconButton, Screen, Sheet, Text } from '@/components';
++import { useModels } from '@/hooks/useModels';
++import { newRequestId, conversationsApi, workspaceApi } from '@/services/api';
++import { useTheme } from '@/theme/ThemeProvider';
++import { AiTab } from './AiTab';
++import { EditorTab } from './EditorTab';
++import { FilesTab } from './FilesTab';
++import { PreviewTab } from './PreviewTab';
++import { TerminalTab } from './TerminalTab';
++import { AgentSession, EditorSession, TerminalSession, WorkspaceSession } from './sessions';
++import { useStore } from './store';
++import { BUSY_STATUSES, MANUAL_START_STATUSES, STATUS_LABEL, fmtBytes, isReady } from './workspaceLogic';
++import type { IconName } from '@/components/IconButton';
++
++/** expo-router's useNavigation is untyped for the stack's `beforeRemove` event, so describe just what we use. */
++type RemoveGuard = { addListener(type: 'beforeRemove', cb: (e: { preventDefault(): void; data: { action: unknown } }) => void): () => void; dispatch(action: never): void };
++type Tab = 'ai' | 'terminal' | 'files' | 'editor' | 'preview';
++const TABS: { id: Tab; label: string; icon: IconName }[] = [
++  { id: 'ai', label: 'AI', icon: 'sparkles-outline' }, { id: 'terminal', label: 'Terminal', icon: 'terminal-outline' }, { id: 'files', label: 'Files', icon: 'folder-outline' },
++  { id: 'editor', label: 'Editor', icon: 'code-slash-outline' }, { id: 'preview', label: 'Preview', icon: 'eye-outline' },
++];
++
++function useKeyboardVisible() {
++  const [v, setV] = useState(false);
++  useEffect(() => {
++    const a = Keyboard.addListener('keyboardDidShow', () => setV(true));
++    const b = Keyboard.addListener('keyboardDidHide', () => setV(false));
++    return () => { a.remove(); b.remove(); };
++  }, []);
++  return v;
++}
++
++function Header({ title, subtitle, dot, right }: { title: string; subtitle?: string; dot?: string; right?: React.ReactNode }) {
++  const { colors } = useTheme();
++  return (
++    <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, paddingVertical: 4, gap: 2 }}>
++      <IconButton icon="chevron-back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
++      <View style={{ flex: 1 }}>
++        <Text variant="heading" numberOfLines={1}>{title}</Text>
++        {subtitle ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>{dot ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} /> : null}<Text variant="caption" muted numberOfLines={1} style={{ flex: 1 }}>{subtitle}</Text></View> : null}
++      </View>
++      {right}
++      <View style={{ width: 2, backgroundColor: colors.background }} />
++    </View>
++  );
++}
++
++/** Native AI Workspace: five tabs over the SAME backend workspace the website uses (one conversation = one E2B sandbox). */
++export function WorkspaceScreen({ conversationId }: { conversationId: string }) {
++  const { colors } = useTheme();
++  const navigation = useNavigation() as unknown as RemoveGuard;
++  const m = useModels();
++  const access = m.featureState('ai_workspace');
++  const [tab, setTab] = useState<Tab>('ai');
++  const [chosenModel, setModel] = useState('auto');
++  const [info, setInfo] = useState(false);
++  const keyboard = useKeyboardVisible();
++  // Default Ilm AI Auto; if the chosen model is missing/locked per the backend's list, fall back to Auto or the first unlocked model.
++  const model = useMemo(() => {
++    if (m.loading || !m.models.length || m.models.some((x) => x.id === chosenModel && !x.locked)) return chosenModel;
++    return m.models.find((x) => x.id === 'auto' && !x.locked)?.id ?? m.models.find((x) => !x.locked)?.id ?? chosenModel;
++  }, [m.loading, m.models, chosenModel]);
++
++  const session = useMemo(() => new WorkspaceSession(conversationId, workspaceApi), [conversationId]);
++  const ss = useStore(session);
++  const ws = ss.workspace;
++  const wsId = ws?.id ?? null;
++  const ready = isReady(ws?.status);
++
++  // Sessions are created once per workspace id, so tab switches / resumes never reset the transcript, terminal or editor.
++  const agent = useMemo(() => (wsId ? new AgentSession(wsId, conversationId, { api: workspaceApi, loadRows: async (cid) => (await conversationsApi.get(cid)).messages, makeId: newRequestId }) : null), [wsId, conversationId]);
++  const terminal = useMemo(() => (wsId ? new TerminalSession(wsId, workspaceApi) : null), [wsId]);
++  const editor = useMemo(() => (wsId ? new EditorSession(wsId, workspaceApi) : null), [wsId]);
++
++  useEffect(() => { if (access === 'active') void session.open(); return () => session.dispose(); }, [session, access]);
++  useEffect(() => { const sub = AppState.addEventListener('change', (st) => { if (st === 'active' && session.getState().workspace) void session.refresh(true); }); return () => sub.remove(); }, [session]);
++  useEffect(() => { if (!ss.notice) return; const t = setTimeout(() => session.clearNotice(), 2500); return () => clearTimeout(t); }, [ss.notice, session]);
++  // Leaving the screen with unsaved edits asks first (also covers the Android back button).
++  useEffect(() => navigation.addListener('beforeRemove', (e) => {
++    if (!editor?.dirty) return;
++    e.preventDefault();
++    Alert.alert('Unsaved changes', `${editor.getState().path ?? 'This file'} has edits that are not saved to the workspace.`, [
++      { text: 'Stay', style: 'cancel' },
++      { text: 'Discard', style: 'destructive', onPress: () => { editor.discard(); navigation.dispatch(e.data.action as never); } },
++      { text: 'Save & leave', onPress: () => { void editor.save().then((ok) => { if (ok) navigation.dispatch(e.data.action as never); }); } },
++    ]);
++  }), [navigation, editor]);
++
++  const openFile = useCallback(async (path: string) => {
++    if (!editor) return;
++    const show = () => setTab('editor');
++    if (await editor.open(path)) { show(); return; }
++    Alert.alert('Unsaved changes', `Save ${editor.getState().path} before opening ${path}?`, [
++      { text: 'Cancel', style: 'cancel' },
++      { text: 'Discard', style: 'destructive', onPress: () => { void editor.open(path, true); show(); } },
++      { text: 'Save', onPress: () => { void editor.save().then(async (ok) => { if (ok) { await editor.open(path, true); show(); } }); } },
++    ]);
++  }, [editor]);
++
++  // ---- access gate (backend feature flag; never bypassed) -------------------------------------------------------------
++  if (m.loading) return <Screen><Header title="AI Workspace" /><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={colors.primary} /></View></Screen>;
++  if (access !== 'active') {
++    return (
++      <Screen>
++        <Header title="AI Workspace" />
++        <View style={{ flex: 1, justifyContent: 'center' }}>
++          <EmptyState icon={access === 'locked_plan' ? 'lock-closed-outline' : 'time-outline'}
++            title={access === 'locked_plan' ? 'AI Workspace needs a higher plan' : access === 'coming_soon' ? 'AI Workspace is coming soon' : 'AI Workspace is not available'}
++            message={access === 'locked_plan' ? 'Upgrade your plan to get a persistent Linux workspace for each chat.' : access === 'coming_soon' ? 'We are still getting this ready. It will appear here when it is switched on.' : m.error ?? 'It is not enabled for your account right now.'}
++            actionLabel={access === 'locked_plan' ? 'View plans' : undefined} onAction={access === 'locked_plan' ? () => router.push('/plans') : undefined} />
++        </View>
++      </Screen>
++    );
++  }
++
++  const statusText = ws ? STATUS_LABEL[ws.status] : ss.phase === 'loading' ? 'Looking up workspace…' : 'No workspace yet';
++  const dot = ready ? colors.success : ws && BUSY_STATUSES.has(ws.status) ? colors.warning : colors.mutedForeground;
++  const saved = ws?.lastCheckpointAt ? `saved ${new Date(ws.lastCheckpointAt).toLocaleString()}` : ws ? 'no checkpoint yet' : '';
++
++  const right = (
++    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
++      {ss.savingCheckpoint ? <ActivityIndicator color={colors.primary} style={{ marginHorizontal: 10 }} /> : <IconButton icon="save-outline" label="Save checkpoint" disabled={!ready} onPress={() => void session.checkpoint()} />}
++      <IconButton icon="information-circle-outline" label="Workspace status" onPress={() => setInfo(true)} disabled={!ws} />
++    </View>
++  );
++
++  // ---- no workspace row loaded yet ---------------------------------------------------------------------------------
++  if (!wsId || !agent || !terminal || !editor) {
++    return (
++      <Screen>
++        <Header title="AI Workspace" subtitle={statusText} dot={dot} />
++        <View style={{ flex: 1, justifyContent: 'center', padding: 16, gap: 12 }}>
++          {ss.phase === 'loading' || ss.ensuring ? (
++            <View style={{ alignItems: 'center', gap: 12 }}><ActivityIndicator color={colors.primary} size="large" /><Text muted style={{ textAlign: 'center' }}>{ss.ensuring ? 'Creating or resuming your Linux workspace… this can take up to a minute.' : 'Looking up your workspace…'}</Text></View>
++          ) : ss.phase === 'error' ? (
++            <ErrorBanner message={ss.error ?? 'Could not open the workspace.'} onRetry={() => void session.open()} />
++          ) : (
++            <>
++              {ss.error ? <ErrorBanner message={ss.error} onRetry={() => void session.ensure()} /> : null}
++              <EmptyState icon="terminal-outline" title="Start a Linux workspace" message="Each chat gets its own persistent workspace. The same files, terminal and checkpoints are shared with the website, so you can continue there or here." actionLabel="Create workspace" onAction={() => void session.ensure()} />
++            </>
++          )}
++        </View>
++      </Screen>
++    );
++  }
++
++  const needsAction = !ready && !BUSY_STATUSES.has(ws!.status) && !ss.ensuring;
++  return (
++    <Screen keyboard>
++      <Header title="AI Workspace" subtitle={ss.notice ?? `${statusText}${saved ? ` · ${saved}` : ''}`} dot={dot} right={right} />
++      {!ready ? (
++        <View style={{ paddingHorizontal: 12, paddingBottom: 6, gap: 6 }}>
++          {ss.error || ws!.status === 'error' ? <ErrorBanner message={ss.error ?? ws!.error ?? 'The workspace failed to start.'} onRetry={() => void session.ensure()} /> : null}
++          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
++            {BUSY_STATUSES.has(ws!.status) || ss.ensuring ? <ActivityIndicator color={colors.primary} /> : null}
++            <Text variant="caption" muted style={{ flex: 1 }}>{ss.ensuring ? 'Working on it…' : STATUS_LABEL[ws!.status]}</Text>
++            {needsAction ? <Button title={MANUAL_START_STATUSES.has(ws!.status) ? (ws!.status === 'deleted' ? 'Create new' : 'Retry') : 'Resume'} onPress={() => void session.ensure()} style={{ minHeight: 36 }} /> : null}
++          </View>
++        </View>
++      ) : ss.error ? <View style={{ paddingHorizontal: 12, paddingBottom: 6 }}><ErrorBanner message={ss.error} onRetry={() => void session.refresh()} /></View> : null}
++
++      {/* Every tab stays mounted: terminal output, the agent transcript and unsaved edits survive tab switches. */}
++      <View style={{ flex: 1 }}>
++        <View style={{ flex: 1, display: tab === 'ai' ? 'flex' : 'none' }}><AiTab agent={agent} ready={ready} models={m.models} modelsLoading={m.loading} model={model} onModel={setModel} /></View>
++        <View style={{ flex: 1, display: tab === 'terminal' ? 'flex' : 'none' }}><TerminalTab term={terminal} ready={ready} /></View>
++        <View style={{ flex: 1, display: tab === 'files' ? 'flex' : 'none' }}><FilesTab workspaceId={wsId} ready={ready} onOpen={(p) => void openFile(p)} /></View>
++        <View style={{ flex: 1, display: tab === 'editor' ? 'flex' : 'none' }}><EditorTab editor={editor} onBrowse={() => setTab('files')} /></View>
++        <View style={{ flex: 1, display: tab === 'preview' ? 'flex' : 'none' }}><PreviewTab workspaceId={wsId} ready={ready} /></View>
++      </View>
++
++      {keyboard ? null : (
++        <View accessibilityRole="tablist" style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.card }}>
++          {TABS.map((t) => {
++            const on = tab === t.id;
++            return (
++              <Pressable key={t.id} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label} onPress={() => setTab(t.id)} style={{ flex: 1, alignItems: 'center', paddingVertical: 8, gap: 2 }}>
++                <Ionicons name={t.icon} size={22} color={on ? colors.primary : colors.mutedForeground} />
++                <Text variant="caption" color={on ? colors.primary : colors.mutedForeground}>{t.label}{t.id === 'editor' && editor.dirty ? ' •' : ''}</Text>
++              </Pressable>
++            );
++          })}
++        </View>
++      )}
++
++      <Sheet visible={info} onClose={() => setInfo(false)} title="Workspace status" height="52%">
++        <View style={{ padding: 16, gap: 10 }}>
++          <Card style={{ gap: 6 }}>
++            <Text variant="label">{STATUS_LABEL[ws!.status]}</Text>
++            <Text variant="caption" muted>Last checkpoint: {ws!.lastCheckpointAt ? new Date(ws!.lastCheckpointAt).toLocaleString() : 'none yet'}</Text>
++            <Text variant="caption" muted>Last activity: {new Date(ws!.lastActivityAt).toLocaleString()}</Text>
++            <Text variant="caption" muted>Storage: {fmtBytes(ws!.usage.storageBytes)} of {fmtBytes(ws!.usage.limitStorageBytes)}</Text>
++            <Text variant="caption" muted>Compute: {Math.round(ws!.usage.computeSeconds / 60)} min · Credits used: {ws!.usage.creditsUsed}</Text>
++            {ws!.error ? <Text variant="caption" color={colors.danger}>{ws!.error}</Text> : null}
++          </Card>
++          <Text variant="caption" muted>Closing this screen does not stop or delete the workspace. Idle workspaces are paused by the backend and restored from the latest checkpoint if needed.</Text>
++          <Button title="Refresh status" variant="outline" onPress={() => void session.refresh()} />
++          <Button title="Save checkpoint now" onPress={() => { setInfo(false); void session.checkpoint(); }} disabled={!ready || ss.savingCheckpoint} />
++        </View>
++      </Sheet>
++    </Screen>
++  );
++}
+diff --git a/src/features/workspace/sessions.ts b/src/features/workspace/sessions.ts
+new file mode 100644
+index 0000000..9df064b
+--- /dev/null
++++ b/src/features/workspace/sessions.ts
+@@ -0,0 +1,224 @@
++import { ApiError, toMessage } from '@/services/api/errors';
++import type { workspaceApi as WorkspaceApi } from '@/services/api';
++import type { MessageRow } from '@/types/api';
++import type { FileContent, Workspace } from '@/types/workspace';
++import { Store } from './store';
++import {
++  AUTO_ENSURE_STATUSES, BUSY_STATUSES, appendTerminal, applyAgentEvent, emptyBuffer, finishStream, flushPartial, isWorkspaceRow, mergeTranscript, newTurn,
++  type AgentTurn, type TermBuffer, type TermLine,
++} from './workspaceLogic';
++
++type Api = typeof WorkspaceApi;
++const isAbort = (e: unknown) => e instanceof ApiError && e.code === 'aborted';
++
++// ===================================================================================================================== lifecycle
++export type SessionState = { phase: 'loading' | 'ready' | 'error'; workspace: Workspace | null; error: string | null; ensuring: boolean; savingCheckpoint: boolean; notice: string | null };
++
++/**
++ * One conversation -> one backend workspace. `open()` does the read-only GET lookup first; the idempotent POST
++ * (create/resume/restore) runs only for paused/expired workspaces or when the user explicitly starts one. A single
++ * in-flight POST is shared, so rapid re-opens/taps can never fire two ensure calls from this client.
++ */
++export class WorkspaceSession extends Store<SessionState> {
++  private timer: ReturnType<typeof setTimeout> | null = null;
++  private ensureP: Promise<void> | null = null;
++  private disposed = false;
++  constructor(readonly conversationId: string, private api: Pick<Api, 'lookup' | 'ensure' | 'get' | 'checkpoint'>, private pollMs = 2500) {
++    super({ phase: 'loading', workspace: null, error: null, ensuring: false, savingCheckpoint: false, notice: null });
++  }
++
++  async open(): Promise<void> {
++    this.set({ phase: 'loading', error: null });
++    try {
++      const w = await this.api.lookup(this.conversationId);
++      if (this.disposed) return;
++      this.set({ phase: 'ready', workspace: w });
++      if (w && AUTO_ENSURE_STATUSES.has(w.status)) await this.ensure();
++      else this.schedulePoll();
++    } catch (e) { if (!this.disposed) this.set({ phase: 'error', error: toMessage(e) }); }
++  }
++
++  ensure(): Promise<void> {
++    if (this.ensureP) return this.ensureP;
++    this.set({ ensuring: true, error: null, phase: 'ready' });
++    this.ensureP = (async () => {
++      try {
++        const w = await this.api.ensure(this.conversationId);
++        if (!this.disposed) this.set({ workspace: w });
++      } catch (e) {
++        // A timed-out/failed POST does not mean the sandbox failed: re-read the real status before reporting.
++        if (!this.disposed) { this.set({ error: toMessage(e) }); await this.refresh(true); }
++      } finally { this.ensureP = null; if (!this.disposed) { this.set({ ensuring: false }); this.schedulePoll(); } }
++    })();
++    return this.ensureP;
++  }
++
++  async refresh(quiet = false): Promise<void> {
++    try {
++      const id = this.state.workspace?.id;
++      const w = id ? await this.api.get(id) : await this.api.lookup(this.conversationId);
++      if (this.disposed) return;
++      this.set({ workspace: w, ...(quiet ? {} : { error: null }) });
++      this.schedulePoll();
++    } catch (e) { if (!quiet && !this.disposed) this.set({ error: toMessage(e) }); }
++  }
++
++  async checkpoint(): Promise<boolean> {
++    const w = this.state.workspace;
++    if (!w || w.status !== 'running' || this.state.savingCheckpoint) return false;
++    this.set({ savingCheckpoint: true, error: null, notice: null });
++    try {
++      const next = await this.api.checkpoint(w.id);
++      this.set({ workspace: next, notice: 'Checkpoint saved' });
++      return true;
++    } catch (e) { this.set({ error: toMessage(e) }); return false; }
++    finally { this.set({ savingCheckpoint: false }); }
++  }
++
++  clearNotice() { this.set({ notice: null }); }
++  dispose() { this.disposed = true; if (this.timer) clearTimeout(this.timer); this.timer = null; }
++
++  private schedulePoll() {
++    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
++    const w = this.state.workspace;
++    if (this.disposed || !w || !BUSY_STATUSES.has(w.status)) return;
++    this.timer = setTimeout(() => { this.timer = null; void this.refresh(true); }, this.pollMs);
++  }
++}
++
++// ===================================================================================================================== AI agent
++export type AgentState = { live: AgentTurn[]; rows: MessageRow[]; turns: AgentTurn[]; running: boolean; loadingHistory: boolean; error: string | null };
++
++export class AgentSession extends Store<AgentState> {
++  private abort: AbortController | null = null;
++  constructor(
++    private workspaceId: string, private conversationId: string,
++    private deps: { api: Pick<Api, 'agent'>; loadRows: (conversationId: string) => Promise<MessageRow[]>; makeId: () => string },
++  ) { super({ live: [], rows: [], turns: [], running: false, loadingHistory: false, error: null }); }
++
++  private recompute(patch: Partial<AgentState> = {}) {
++    this.set((s) => { const live = patch.live ?? s.live; const rows = patch.rows ?? s.rows; return { ...patch, turns: mergeTranscript(rows, live) }; });
++  }
++
++  /** Restores the transcript from the backend (persisted conversation messages), not from component state. */
++  async loadHistory(): Promise<void> {
++    this.set({ loadingHistory: true, error: null });
++    try { const rows = (await this.deps.loadRows(this.conversationId)).filter(isWorkspaceRow); this.recompute({ rows, loadingHistory: false }); }
++    catch (e) { this.set({ loadingHistory: false, error: toMessage(e) }); }
++  }
++
++  async run(prompt: string, model: string): Promise<void> {
++    const text = prompt.trim();
++    if (!text || this.state.running) return;
++    const requestId = this.deps.makeId();
++    const ac = new AbortController(); this.abort = ac;
++    const update = (fn: (t: AgentTurn) => AgentTurn) => this.recompute({ live: this.state.live.map((t) => (t.requestId === requestId ? fn(t) : t)) });
++    this.recompute({ live: [...this.state.live, newTurn(requestId, text)], running: true, error: null });
++    try {
++      await this.deps.api.agent(this.workspaceId, { prompt: text, model, requestId }, { signal: ac.signal, onEvent: (e) => update((t) => applyAgentEvent(t, e)) });
++      update((t) => finishStream(t, ac.signal.aborted));
++    } catch (e) {
++      if (isAbort(e) || ac.signal.aborted) update((t) => finishStream(t, true));
++      else update((t) => ({ ...t, status: 'error', error: toMessage(e) }));
++    } finally {
++      this.abort = null; this.set({ running: false });
++      await this.loadHistory(); // the backend persisted the prompt and final answer: pull the real rows
++    }
++  }
++  cancel() { this.abort?.abort(); }
++}
++
++// ===================================================================================================================== terminal
++export type BgProcess = { pid: string; command: string };
++export type TerminalState = { buffer: TermBuffer; running: boolean; processId: string | null; background: BgProcess[]; error: string | null; cwd: string };
++
++/** Streamed command runner (NOT a PTY): each command is its own `bash -lc`, so `cd` does not persist; use the working-directory field. */
++export class TerminalSession extends Store<TerminalState> {
++  private abort: AbortController | null = null;
++  constructor(private workspaceId: string, private api: Pick<Api, 'exec' | 'sendInput' | 'interrupt' | 'kill'>) {
++    super({ buffer: emptyBuffer(), running: false, processId: null, background: [], error: null, cwd: '.' });
++  }
++  private out(kind: TermLine['kind'], text: string) { this.set((s) => ({ buffer: appendTerminal(s.buffer, kind, text) })); }
++  setCwd(cwd: string) { this.set({ cwd }); }
++  clear() { if (!this.state.running) this.set({ buffer: emptyBuffer() }); }
++
++  async run(command: string, background = false): Promise<void> {
++    const cmd = command.trim();
++    if (!cmd || this.state.running) return;
++    const ac = new AbortController(); this.abort = ac;
++    this.set({ running: true, processId: null, error: null });
++    this.out('in', `$ ${cmd}\n`);
++    let sawExit = false;
++    try {
++      await this.api.exec(this.workspaceId, { command: cmd, background, ...(this.state.cwd && this.state.cwd !== '.' ? { cwd: this.state.cwd } : {}) }, {
++        signal: ac.signal,
++        onEvent: (e) => {
++          if (e.type === 'start') { this.set({ processId: e.processId }); if (background) { this.set((s) => ({ background: [...s.background, { pid: e.processId, command: cmd }] })); this.out('sys', `[started in background · pid ${e.processId}]\n`); } }
++          else if (e.type === 'stdout') this.out('out', e.data);
++          else if (e.type === 'stderr') this.out('err', e.data);
++          else if (e.type === 'exit') { sawExit = true; this.set((s) => ({ buffer: flushPartial(s.buffer) })); this.out('sys', `[exit ${e.code} · ${(e.durationMs / 1000).toFixed(1)}s]\n`); }
++          else if (e.type === 'error') { this.set((s) => ({ buffer: flushPartial(s.buffer), error: e.message })); this.out('sys', `[error] ${e.message}\n`); }
++        },
++      });
++      if (!background && !sawExit && !ac.signal.aborted && !this.state.error) this.out('sys', '[stream ended without an exit code — result unconfirmed]\n');
++    } catch (e) {
++      if (isAbort(e) || ac.signal.aborted) { this.set((s) => ({ buffer: flushPartial(s.buffer) })); this.out('sys', '[cancelled]\n'); }
++      else { this.set({ error: toMessage(e) }); this.out('sys', `[error] ${toMessage(e)}\n`); }
++    } finally { this.abort = null; this.set({ running: false, processId: null }); }
++  }
++
++  /** Cancels the streaming request; the backend kills the foreground process when the connection closes. */
++  cancel() { this.abort?.abort(); }
++
++  private async signal(fn: 'interrupt' | 'kill' | 'sendInput', pid: string | null, data?: string) {
++    if (!pid) return;
++    try { if (fn === 'sendInput') await this.api.sendInput(this.workspaceId, pid, data ?? ''); else await this.api[fn](this.workspaceId, pid); this.set({ error: null }); }
++    catch (e) { this.set({ error: toMessage(e) }); }
++  }
++  async sendInput(text: string, pid = this.state.processId) { if (!pid) return; this.out('in', `${text}\n`); await this.signal('sendInput', pid, `${text}\n`); }
++  async interrupt(pid = this.state.processId) { await this.signal('interrupt', pid); if (pid) this.out('sys', '^C\n'); }
++  async kill(pid = this.state.processId) {
++    await this.signal('kill', pid);
++    this.set((s) => ({ background: s.background.filter((b) => b.pid !== pid) }));
++    if (pid) this.out('sys', `[killed pid ${pid}]\n`);
++  }
++}
++
++// ===================================================================================================================== editor
++export type EditorState = { path: string | null; file: FileContent | null; text: string; loading: boolean; saving: boolean; error: string | null; conflict: boolean; savedAt: number | null };
++
++export class EditorSession extends Store<EditorState> {
++  constructor(private workspaceId: string, private api: Pick<Api, 'read' | 'write'>) {
++    super({ path: null, file: null, text: '', loading: false, saving: false, error: null, conflict: false, savedAt: null });
++  }
++  get dirty() { const s = this.state; return !!s.file && s.text !== s.file.content; }
++  get readOnly() { const f = this.state.file; return !f || f.truncated || f.binary; }
++
++  /** Returns false (and does nothing) when there are unsaved edits and `force` is not set — the UI asks the user first. */
++  async open(path: string, force = false): Promise<boolean> {
++    if (!force && this.dirty && this.state.path !== path) return false;
++    this.set({ path, file: null, text: '', loading: true, error: null, conflict: false, savedAt: null });
++    try { const f = await this.api.read(this.workspaceId, path); this.set({ file: f, text: f.content, loading: false }); }
++    catch (e) { this.set({ loading: false, error: toMessage(e) }); }
++    return true;
++  }
++  edit(text: string) { if (!this.readOnly) this.set({ text, savedAt: null }); }
++  discard() { const f = this.state.file; if (f) this.set({ text: f.content, error: null, conflict: false }); }
++  async reload() { const p = this.state.path; if (p) await this.open(p, true); }
++  close() { this.set({ path: null, file: null, text: '', error: null, conflict: false, savedAt: null }); }
++
++  /** `overwrite` skips the version check (used after the user confirms a version_conflict). */
++  async save(overwrite = false): Promise<boolean> {
++    const { file, text, saving } = this.state;
++    if (!file || saving || this.readOnly || !this.dirty) return false;
++    this.set({ saving: true, error: null, conflict: false });
++    try {
++      const r = await this.api.write(this.workspaceId, file.path, text, overwrite ? undefined : file.version);
++      this.set({ file: { ...file, content: text, size: new TextEncoder().encode(text).byteLength, version: r.version ?? file.version }, savedAt: Date.now() });
++      return true;
++    } catch (e) {
++      this.set({ error: toMessage(e), conflict: e instanceof ApiError && e.code === 'version_conflict' });
++      return false;
++    } finally { this.set({ saving: false }); }
++  }
++}
+diff --git a/src/features/workspace/store.ts b/src/features/workspace/store.ts
+new file mode 100644
+index 0000000..2c0ade6
+--- /dev/null
++++ b/src/features/workspace/store.ts
+@@ -0,0 +1,15 @@
++import { useSyncExternalStore } from 'react';
++
++/** Minimal external store so session logic stays framework-free (unit-testable) while React screens subscribe to it. */
++export class Store<S> {
++  protected state: S;
++  private listeners = new Set<() => void>();
++  constructor(initial: S) { this.state = initial; }
++  getState = (): S => this.state;
++  subscribe = (l: () => void): (() => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
++  protected set(patch: Partial<S> | ((s: S) => Partial<S>)) {
++    this.state = { ...this.state, ...(typeof patch === 'function' ? patch(this.state) : patch) };
++    this.listeners.forEach((l) => l());
++  }
++}
++export function useStore<S>(store: Store<S>): S { return useSyncExternalStore(store.subscribe, store.getState, store.getState); }
+diff --git a/src/features/workspace/ui.tsx b/src/features/workspace/ui.tsx
+new file mode 100644
+index 0000000..6a21f64
+--- /dev/null
++++ b/src/features/workspace/ui.tsx
+@@ -0,0 +1,2 @@
++import { Platform, type TextStyle } from 'react-native';
++export const MONO: TextStyle = { fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }), fontSize: 12, lineHeight: 17 };
+diff --git a/src/features/workspace/workspaceLogic.ts b/src/features/workspace/workspaceLogic.ts
+new file mode 100644
+index 0000000..b5dd49d
+--- /dev/null
++++ b/src/features/workspace/workspaceLogic.ts
+@@ -0,0 +1,151 @@
++import type { FeatureState, MessageRow } from '@/types/api';
++import { WORKSPACE_KIND } from '@/utils/history';
++import type { AgentEvent, ToolResult, WorkspaceStatus } from '@/types/workspace';
++
++/** meta.kind the backend stamps on every workspace agent message (user prompt and final answer). */
++export const isWorkspaceRow = (m: Pick<MessageRow, 'meta'>) => m.meta?.kind === WORKSPACE_KIND;
++
++export const STATUS_LABEL: Record<WorkspaceStatus, string> = {
++  none: 'Not started', creating: 'Creating Linux workspace…', running: 'Connected', paused: 'Paused (resumes on open)',
++  resuming: 'Resuming…', restoring: 'Restoring files from checkpoint…', expired: 'Expired (restores from checkpoint)', error: 'Error', deleted: 'Deleted',
++};
++export const BUSY_STATUSES: ReadonlySet<WorkspaceStatus> = new Set(['creating', 'resuming', 'restoring']);
++/** Statuses where opening the screen should call the idempotent POST so the backend resumes/restores. */
++export const AUTO_ENSURE_STATUSES: ReadonlySet<WorkspaceStatus> = new Set(['paused', 'expired']);
++/** Statuses that need an explicit user tap (a new sandbox is billed compute; an error needs a conscious retry). */
++export const MANUAL_START_STATUSES: ReadonlySet<WorkspaceStatus> = new Set(['none', 'error', 'deleted']);
++export const isReady = (s: WorkspaceStatus | undefined) => s === 'running';
++
++// ---------------------------------------------------------------------------------------------------------------- agent transcript
++export type ToolStep = { id: string; name: string; summary: string; result?: { ok: boolean; text: string } };
++export type AgentTurn = {
++  requestId: string; prompt: string; steps: ToolStep[]; texts: string[]; final?: string;
++  status: 'running' | 'done' | 'limit' | 'error' | 'cancelled' | 'unconfirmed' | 'restored';
++  error?: string; createdAt?: string;
++};
++
++const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
++export function summarizeArgs(name: string, args: unknown): string {
++  const a = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
++  if (typeof a.command === 'string') return clip(a.command, 240);
++  if (typeof a.path === 'string') return name === 'files_write' ? `${a.path} (${typeof a.content === 'string' ? a.content.length : 0} chars)` : a.path;
++  if (name === 'files_move') return `${String(a.from)} → ${String(a.to)}`;
++  if (typeof a.query === 'string') return clip(a.query, 120);
++  if (typeof a.port === 'number') return `port ${a.port}`;
++  if (typeof a.pid === 'number') return `pid ${a.pid}`;
++  return clip(JSON.stringify(args ?? {}), 160);
++}
++/** Honest result line: ok only if the backend said ok === true (and exit_code 0 for commands). */
++export function summarizeResult(result: ToolResult): { ok: boolean; text: string } {
++  const exit = typeof result.exit_code === 'number' ? result.exit_code : undefined;
++  const ok = result.ok === true && (exit === undefined || exit === 0);
++  if (exit !== undefined) {
++    const tail = [result.stdout, result.stderr].filter((x): x is string => typeof x === 'string' && x.trim().length > 0).join('\n').trim();
++    return { ok, text: `exit ${exit}${tail ? `\n${clip(tail.slice(-1200), 1200)}` : ''}` };
++  }
++  if (typeof result.error === 'string') return { ok: false, text: result.error };
++  if (typeof result.url === 'string') return { ok, text: result.url };
++  if (Array.isArray(result.entries)) return { ok, text: `${result.entries.length} entries` };
++  if (Array.isArray(result.hits)) return { ok, text: `${result.hits.length} matches` };
++  if (typeof result.started === 'boolean') return { ok, text: `started in background (pid ${String(result.pid)}); not confirmed running` };
++  return { ok, text: ok ? 'ok' : 'failed' };
++}
++
++export function newTurn(requestId: string, prompt: string): AgentTurn { return { requestId, prompt, steps: [], texts: [], status: 'running' }; }
++
++/** Pure reducer: applies one backend AgentEvent to a live turn. */
++export function applyAgentEvent(turn: AgentTurn, e: AgentEvent): AgentTurn {
++  switch (e.type) {
++    case 'assistant': return { ...turn, texts: [...turn.texts, e.text], final: e.text };
++    case 'tool_call': return { ...turn, steps: [...turn.steps, { id: e.id, name: e.name, summary: summarizeArgs(e.name, e.args) }] };
++    case 'tool_result': return { ...turn, steps: turn.steps.map((s) => (s.id === e.id ? { ...s, result: summarizeResult(e.result) } : s)) };
++    case 'done': return turn.status === 'error' ? turn : { ...turn, status: e.hitLimit ? 'limit' : 'done' };
++    case 'error': return { ...turn, status: 'error', error: e.message };
++    default: return turn;
++  }
++}
++/** If the stream closed without a done/error event the outcome is NOT confirmed — never present it as success. */
++export function finishStream(turn: AgentTurn, aborted: boolean): AgentTurn {
++  if (turn.status !== 'running') return turn;
++  return { ...turn, status: aborted ? 'cancelled' : 'unconfirmed' };
++}
++
++/**
++ * Rebuilds the transcript from persisted conversation rows (backend `messages.meta.kind === 'workspace_agent'`,
++ * `meta.request` = requestId). Tool calls are not persisted by the backend, so restored turns show prompt + final answer only.
++ * Live turns (kept in memory for the current run) replace their persisted counterpart so nothing is shown twice.
++ */
++export function mergeTranscript(rows: MessageRow[], live: AgentTurn[]): AgentTurn[] {
++  const liveById = new Map(live.map((t) => [t.requestId, t]));
++  const turns = new Map<string, AgentTurn>();
++  const order: string[] = [];
++  const idToRequest = new Map<string, string>();
++  for (const m of rows) {
++    if (!isWorkspaceRow(m)) continue;
++    const metaReq = typeof m.meta?.request === 'string' ? m.meta.request : undefined;
++    if (m.role === 'user') {
++      const req = metaReq ?? m.id;
++      idToRequest.set(m.id, req);
++      const base: AgentTurn = liveById.get(req) ?? { requestId: req, prompt: m.content, steps: [], texts: [], status: 'restored', createdAt: m.created_at };
++      if (!turns.has(req)) order.push(req);
++      turns.set(req, { ...base, prompt: m.content });
++    } else if (m.role === 'assistant') {
++      const turnId = typeof m.meta?.turn === 'string' ? m.meta.turn : undefined;
++      const req = metaReq ?? (turnId ? idToRequest.get(turnId) : undefined) ?? m.id;
++      const existing = turns.get(req);
++      if (existing) turns.set(req, { ...existing, final: m.content });
++      else { order.push(req); turns.set(req, { requestId: req, prompt: '', steps: [], texts: [], final: m.content, status: 'restored', createdAt: m.created_at }); }
++    }
++  }
++  // Live turns that are not persisted yet (the request is still starting).
++  for (const t of live) if (!turns.has(t.requestId)) { order.push(t.requestId); turns.set(t.requestId, t); }
++  return order.map((r) => turns.get(r)!);
++}
++
++// ---------------------------------------------------------------------------------------------------------------- terminal buffer
++export type TermLine = { id: number; kind: 'out' | 'err' | 'in' | 'sys'; text: string };
++export type TermBuffer = { lines: TermLine[]; nextId: number; partial: { kind: TermLine['kind']; text: string } | null };
++export const MAX_TERM_LINES = 3000;
++export const MAX_LINE_CHARS = 4000;
++export const emptyBuffer = (): TermBuffer => ({ lines: [], nextId: 1, partial: null });
++
++/** Appends streamed text, splitting on newlines. Bounded so very long output never freezes or exhausts memory. */
++export function appendTerminal(buf: TermBuffer, kind: TermLine['kind'], data: string): TermBuffer {
++  const lines = buf.lines.slice();
++  let nextId = buf.nextId;
++  let partial = buf.partial;
++  const parts = data.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
++  parts.forEach((piece, i) => {
++    const last = i === parts.length - 1;
++    const cur = partial && partial.kind === kind ? partial.text + piece : piece;
++    if (partial && partial.kind !== kind) { lines.push({ id: nextId++, kind: partial.kind, text: partial.text }); }
++    partial = null;
++    if (last) { partial = cur ? { kind, text: cur.length > MAX_LINE_CHARS ? cur.slice(-MAX_LINE_CHARS) : cur } : null; }
++    else lines.push({ id: nextId++, kind, text: cur.length > MAX_LINE_CHARS ? `${cur.slice(0, MAX_LINE_CHARS)}…` : cur });
++  });
++  const trimmed = lines.length > MAX_TERM_LINES ? lines.slice(lines.length - MAX_TERM_LINES) : lines;
++  return { lines: trimmed, nextId, partial };
++}
++export const flushPartial = (buf: TermBuffer): TermBuffer => (buf.partial ? { lines: [...buf.lines, { id: buf.nextId, kind: buf.partial.kind, text: buf.partial.text }], nextId: buf.nextId + 1, partial: null } : buf);
++export const bufferText = (buf: TermBuffer) => [...buf.lines.map((l) => l.text), ...(buf.partial ? [buf.partial.text] : [])].join('\n');
++
++// ---------------------------------------------------------------------------------------------------------------- paths
++export const parentPath = (p: string) => { const i = p.lastIndexOf('/'); return i < 0 ? '.' : p.slice(0, i) || '.'; };
++export const joinPath = (dir: string, name: string) => (dir === '.' || dir === '' ? name : `${dir.replace(/\/+$/, '')}/${name}`);
++export const fmtBytes = (n?: number) => (n === undefined ? '' : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
++export const validPortInput = (v: string): number | null => { const n = Number(v); return Number.isInteger(n) && n >= 1024 && n <= 65535 && n !== 49982 && n !== 49983 ? n : null; };
++/** Client-side hint only; the backend's `cleanRelPath` remains the real validator. */
++export const validEntryName = (n: string) => n.trim().length > 0 && !/[\\/\0]/.test(n) && n !== '.' && n !== '..';
++
++// ---------------------------------------------------------------------------------------------------------------- feature flag
++/**
++ * How the Workspace entry behaves for the backend's `ai_workspace` feature state. `undefined` means the backend omitted
++ * the flag (hidden / disabled), so no entry is shown. The app never enables or bypasses anything on its own.
++ */
++export type EntryMode = 'hidden' | 'open' | 'plan_locked' | 'coming_soon';
++export function workspaceEntryMode(state: FeatureState | undefined): EntryMode {
++  if (state === 'active') return 'open';
++  if (state === 'locked_plan') return 'plan_locked';
++  if (state === 'coming_soon') return 'coming_soon';
++  return 'hidden';
++}
+diff --git a/src/services/api/index.ts b/src/services/api/index.ts
+index 2fba14e..411021e 100644
+--- a/src/services/api/index.ts
++++ b/src/services/api/index.ts
+@@ -6,6 +6,8 @@ import type {
+ } from '@/types/api';
+ import { supabase } from '../supabase';
+ import { ApiClient } from './client';
++import { createNdjsonParser } from '@/utils/ndjson';
++import type { AgentBody, AgentEvent, ExecEvent, FileContent, FileEntry, PreviewResult, SearchHit, Workspace } from '@/types/workspace';
+ 
+ export { ApiError, toMessage } from './errors';
+ 
+@@ -159,3 +161,45 @@ export const websiteApi = {
+ export const promptApi = {
+   enhance: (prompt: string) => api.post<{ prompt: string; model: string }>('/api/prompt/enhance', { prompt }).then((r) => r.prompt),
+ };
++
++/**
++ * AI Workspace (persistent per-conversation E2B sandbox). Every call goes through the authenticated ApiClient
++ * (Bearer token + one refresh on 401). Endpoints and bodies are copied from ilmai.online `src/app/api/workspaces/**`.
++ */
++export type NdjsonHandlers<E> = { onEvent: (e: E) => void; onMalformed?: (line: string) => void; signal?: AbortSignal };
++async function streamNdjson<E>(path: string, body: unknown, h: NdjsonHandlers<E>, timeoutMs: number): Promise<void> {
++  const parser = createNdjsonParser<E>(h.onEvent, h.onMalformed);
++  await api.stream(path, body, { onText: (t) => parser.push(t), signal: h.signal, timeoutMs });
++  parser.end();
++}
++const ws = (id: string) => `/api/workspaces/${encodeURIComponent(id)}`;
++
++export const workspaceApi = {
++  /** Read-only lookup. Never creates a sandbox; `null` when the conversation has no workspace yet. */
++  lookup: (conversationId: string) => api.get<{ workspace: Workspace | null }>(`/api/workspaces/by-conversation/${encodeURIComponent(conversationId)}`).then((r) => r.workspace),
++  /** Idempotent create-or-resume (backend de-duplicates; safe to retry). */
++  ensure: (conversationId: string) => api.post<{ workspace: Workspace }>(`/api/workspaces/by-conversation/${encodeURIComponent(conversationId)}`, {}, { timeoutMs: 125_000, retries: 0 }).then((r) => r.workspace),
++  get: (id: string) => api.get<{ workspace: Workspace }>(ws(id)).then((r) => r.workspace),
++  checkpoint: (id: string) => api.post<{ workspace: Workspace }>(`${ws(id)}/checkpoint`, {}, { timeoutMs: 185_000, retries: 0 }).then((r) => r.workspace),
++
++  /** NDJSON AgentEvent stream. `requestId` must be unique per run (the backend charges credits once per requestId). */
++  agent: (id: string, body: AgentBody, h: NdjsonHandlers<AgentEvent>) => streamNdjson<AgentEvent>(`${ws(id)}/agent`, body, h, 305_000),
++  exec: (id: string, body: { command: string; cwd?: string; background?: boolean; timeout_seconds?: number }, h: NdjsonHandlers<ExecEvent>) => streamNdjson<ExecEvent>(`${ws(id)}/terminal/exec`, body, h, 310_000),
++  sendInput: (id: string, processId: string, data: string) => api.post<{ ok: true }>(`${ws(id)}/terminal/input`, { processId, data }, { retries: 0 }),
++  interrupt: (id: string, processId: string) => api.post<{ ok: true }>(`${ws(id)}/terminal/interrupt`, { processId }, { retries: 0 }),
++  kill: (id: string, processId: string) => api.post<{ ok: true }>(`${ws(id)}/terminal/kill`, { processId }, { retries: 0 }),
++
++  list: (id: string, path = '.') => api.get<{ entries: FileEntry[] }>(`${ws(id)}/files`, { query: { path } }).then((r) => r.entries),
++  read: (id: string, path: string) => api.get<FileContent>(`${ws(id)}/files/content`, { query: { path } }),
++  /** `version` (from `read`) makes the backend reject the save with 409 `version_conflict` if the file changed meanwhile. */
++  write: (id: string, path: string, content: string, version?: string) => api.post<{ ok: true; version: string }>(`${ws(id)}/files/write`, { path, content, ...(version ? { version } : {}) }, { retries: 0 }),
++  mkdir: (id: string, path: string) => api.post<{ ok: true }>(`${ws(id)}/files/mkdir`, { path }, { retries: 0 }),
++  remove: (id: string, path: string) => api.post<{ ok: true }>(`${ws(id)}/files/delete`, { path }, { retries: 0 }),
++  move: (id: string, from: string, to: string) => api.post<{ ok: true }>(`${ws(id)}/files/move`, { from, to }, { retries: 0 }),
++  search: (id: string, q: string) => api.get<{ hits: SearchHit[] }>(`${ws(id)}/files/search`, { query: { q } }).then((r) => r.hits),
++  upload: (id: string, path: string, bytes: Uint8Array, signal?: AbortSignal) => api.postBytes<{ ok: true }>(`${ws(id)}/files/upload?path=${encodeURIComponent(path)}`, bytes, 'application/octet-stream', { signal }),
++  download: (id: string, path: string, signal?: AbortSignal) => api.postRaw(`${ws(id)}/files/download`, { path }, { signal }).then((r) => r.bytes),
++
++  /** The backend only returns a URL after verifying the port is listening inside this sandbox (409 `port_not_listening` otherwise). */
++  preview: (id: string, port: number) => api.post<PreviewResult>(`${ws(id)}/preview`, { port }, { retries: 0, timeoutMs: 30_000 }),
++};
+diff --git a/src/types/workspace.ts b/src/types/workspace.ts
+new file mode 100644
+index 0000000..48124be
+--- /dev/null
++++ b/src/types/workspace.ts
+@@ -0,0 +1,32 @@
++/** Shapes copied from the ilmai.online route handlers (src/lib/workspace/{types,agent,terminal,files}.ts). Nothing here is invented. */
++export type WorkspaceStatus = 'none' | 'creating' | 'running' | 'paused' | 'resuming' | 'restoring' | 'expired' | 'error' | 'deleted';
++
++export type Workspace = {
++  id: string; conversationId: string | null; status: WorkspaceStatus; template?: string; createdAt: string; lastActivityAt: string;
++  pausedAt: string | null; expiresAt: string | null; lastCheckpointAt: string | null; error: string | null;
++  usage: { computeSeconds: number; storageBytes: number; limitStorageBytes: number; creditsUsed: number };
++};
++
++export type FileEntry = { name: string; path: string; kind: 'file' | 'dir' | 'symlink'; size?: number };
++export type FileContent = { path: string; content: string; size: number; truncated: boolean; binary: boolean; version: string };
++export type SearchHit = { path: string; line: number; text: string };
++
++/** NDJSON lines from `POST /api/workspaces/:id/terminal/exec`. */
++export type ExecEvent =
++  | { type: 'start'; processId: string }
++  | { type: 'stdout'; data: string }
++  | { type: 'stderr'; data: string }
++  | { type: 'exit'; code: number; durationMs: number }
++  | { type: 'error'; message: string };
++
++export type ToolResult = Record<string, unknown>;
++/** NDJSON lines from `POST /api/workspaces/:id/agent`. */
++export type AgentEvent =
++  | { type: 'assistant'; text: string }
++  | { type: 'tool_call'; id: string; name: string; args: unknown }
++  | { type: 'tool_result'; id: string; name: string; result: ToolResult }
++  | { type: 'done'; iterations: number; hitLimit: boolean }
++  | { type: 'error'; message: string };
++
++export type AgentBody = { prompt: string; model: string; requestId: string };
++export type PreviewResult = { port: number; url: string; expiresAt: string | null };
+diff --git a/src/utils/history.ts b/src/utils/history.ts
+index 38f9d64..f49191c 100644
+--- a/src/utils/history.ts
++++ b/src/utils/history.ts
+@@ -3,10 +3,14 @@ import type { MessageRow } from '@/types/api';
+ /** One user message + every model's answer to it (web: components/chat/types.ts#groupMessages). */
+ export type Group = { key: string; user?: MessageRow; answers: MessageRow[]; quiz?: MessageRow };
+ 
++/** The backend stamps `meta.kind = 'workspace_agent'` on AI Workspace prompts and answers; they live in the same conversation but belong to the Workspace screen. */
++export const WORKSPACE_KIND = 'workspace_agent';
++
+ export function groupMessages(rows: MessageRow[]): Group[] {
+   const out: Group[] = [];
+   const byTurn = new Map<string, Group>();
+   for (const m of rows) {
++    if (m.meta?.kind === WORKSPACE_KIND) continue; // never show workspace agent messages in the normal chat timeline
+     if (m.role === 'user') {
+       const g: Group = { key: m.id, user: m, answers: [] };
+       out.push(g);
+diff --git a/src/utils/ndjson.ts b/src/utils/ndjson.ts
+new file mode 100644
+index 0000000..37c1486
+--- /dev/null
++++ b/src/utils/ndjson.ts
+@@ -0,0 +1,21 @@
++/**
++ * Incremental newline-delimited JSON parser (the backend's agent + terminal streams).
++ * Partial lines are buffered across chunks, blank lines are skipped and malformed lines are reported, never thrown.
++ */
++export function createNdjsonParser<E>(onEvent: (e: E) => void, onMalformed?: (line: string) => void) {
++  let buf = '';
++  const emit = (line: string) => {
++    const s = line.trim();
++    if (!s) return;
++    try { onEvent(JSON.parse(s) as E); } catch { onMalformed?.(s); }
++  };
++  return {
++    push(chunk: string) {
++      buf += chunk;
++      let i = buf.indexOf('\n');
++      while (i >= 0) { emit(buf.slice(0, i)); buf = buf.slice(i + 1); i = buf.indexOf('\n'); }
++    },
++    /** Flush a final line that had no trailing newline. */
++    end() { const rest = buf; buf = ''; emit(rest); },
++  };
++}
+-- 
+2.43.0
+
