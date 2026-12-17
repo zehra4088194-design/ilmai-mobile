@@ -17,7 +17,7 @@ The previous internal test AAB compiled but closed after its splash. A build/exp
 ## Must pass before new internal testing release
 1. Existing CI: locked install, TypeScript, ESLint, Jest, export and debug build.
 2. Android release launch workflow (including screenshots/crash evidence). Investigate actual native or JS crashes rather than assuming the root cause.
-3. Build the existing EAS production profile, using current credentials and remote auto-incremented versionCode. Check package, version and Play upload certificate. Internal testing only initially.
+3. Merge and deploy the matching Online website PR #16 first; verify /auth/native-verification and /delete-account are live. The hosted Turnstile flow preserves the web security checks without shipping secrets. Then build the existing EAS production profile, using current credentials and remote auto-incremented versionCode. Check package, version and Play upload certificate. Internal testing only initially.
 4. Install through Play on an actual ARM64 Android device and test cold launch/relaunch, sleep/resume, back gesture, rotation and login.
 5. Test email/password, Google OAuth, verification and password reset on a dedicated account. Confirm allowed Supabase redirect URLs, CAPTCHA requirements, no account crossover and secure session restore.
 6. Test shared wallet, chat/streaming/compare, history/folders, library/files, projects, photo/video, presentation/test/website/quiz, workspace, settings, usage, logout and deletion request using the same backend. Verify errors/offline without fake data or granting credits locally.

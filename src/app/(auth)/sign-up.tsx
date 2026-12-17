@@ -5,7 +5,7 @@ import { AuthShell, useSubmit } from '@/features/auth/AuthForm';
 import { useAuth } from '@/features/auth/AuthProvider';
 
 export default function SignUp() {
-  const { signUp } = useAuth();
+  const { signUp, signInWithGoogle } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -25,6 +25,7 @@ export default function SignUp() {
       <TextField label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" />
       <TextField label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" onSubmitEditing={submit} />
       <Button title="Create account" onPress={submit} loading={busy} fullWidth />
+      <Button title="Continue with Google" variant="outline" onPress={() => run(() => signInWithGoogle('signup'))} loading={busy} fullWidth />
     </AuthShell>
   );
 }
