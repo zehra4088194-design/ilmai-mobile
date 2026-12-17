@@ -21,6 +21,10 @@ type AuthValue = {
   signOut: () => Promise<void>;
   refreshMe: () => Promise<void>;
 };
+/** Ad permission expires after 10s (AD_MAX_AGE_MS), so only accounts that can show ads need the fast check. */
+const AD_REFRESH_MS = 5_000;
+const IDLE_REFRESH_MS = 60_000;
+
 const Ctx = createContext<AuthValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -31,6 +35,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const userId = session?.user.id;
   const [account] = useState(() => createAccountRefresh(meApi.get, setMe));
   const refreshMe = useCallback(() => account.refresh(userId), [account, userId]);
+
+  const refreshEvery = me?.adEligible ? AD_REFRESH_MS : IDLE_REFRESH_MS;
 
   // Restore the encrypted Supabase session and keep refresh-token rotation tied to app state.
   useEffect(() => {
@@ -70,14 +76,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const start = () => {
       stop();
       void refreshMe();
-      timer = setInterval(() => { void refreshMe(); }, 5000);
+      timer = setInterval(() => { void refreshMe(); }, refreshEvery);
     };
     if (AppState.currentState === 'active') start();
     const listener = AppState.addEventListener('change', (state) => {
       if (state === 'active') start(); else stop();
     });
     return () => { stop(); listener.remove(); };
-  }, [userId, refreshMe]);
+  }, [userId, refreshMe, refreshEvery]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });

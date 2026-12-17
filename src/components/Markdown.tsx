@@ -8,7 +8,7 @@ import { hasArabicScript } from '@/utils/script';
 const CODE_SIZE = { small: 12, medium: 13, large: 15 } as const;
 const handwritten = Platform.select({ ios: 'Snell Roundhand', default: 'cursive' });
 
-/** Themed markdown for assistant answers. Honors the account's font, heading and code-size settings. NOTE: KaTeX math is not rendered natively yet. */
+/** Themed markdown for assistant answers. Honors the account's font, heading and code-size settings. Finished answers with formulas use MathMarkdown instead. */
 export function Markdown({ children }: { children: string }) {
   const { colors, appearance } = useTheme();
   const { style, rules } = useMemo(() => {

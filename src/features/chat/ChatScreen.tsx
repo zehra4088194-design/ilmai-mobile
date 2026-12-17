@@ -7,11 +7,12 @@ import { AssistantMessage, Composer, EmptyState, ErrorBanner, IconButton, Logo, 
 import { AdvertisementBanner } from '@/features/ads/AdvertisementBanner';
 import { CompareTurn } from '@/features/compare/CompareTurn';
 import { useModels } from '@/hooks/useModels';
+import { useAuth } from '@/features/auth/AuthProvider';
 import { mediaApi, promptApi, toMessage, type PickedFile } from '@/services/api';
 import { useDictation } from '@/features/voice/useDictation';
 import { useReadAloud } from '@/features/voice/useReadAloud';
 import { speechLanguage } from '@/utils/voice';
-import type { ThinkingEffort } from '@/types/api';
+import type { MessageRow, ThinkingEffort } from '@/types/api';
 import { cleanModelName } from '@/utils/provider';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Sheet } from '@/components/Sheet';
@@ -24,6 +25,7 @@ const STARTERS = ['Explain photosynthesis simply', 'Make a 10 question quiz on P
 
 export function ChatScreen({ id }: { id?: string }) {
   const { colors } = useTheme();
+  const { refreshMe } = useAuth();
   const { width: screenWidth } = useWindowDimensions();
   const m = useModels();
   const chat = useChatSession(id);
@@ -73,7 +75,17 @@ export function ChatScreen({ id }: { id?: string }) {
     if (!body && !ready.length) return;
     setText('');
     setAttachments([]);
-    void chat.send({ text: body, models: m.selected, thinking: thinking === 'auto' ? undefined : thinking, attachmentIds: ready.map((a) => a.id), attachmentNames: ready.map((a) => a.name) });
+    void deliver(body, ready.map((a) => a.id), ready.map((a) => a.name));
+  };
+
+  // Credits change with every reply, so update the balance now instead of waiting for the next poll.
+  const deliver = (body: string, attachmentIds: string[], attachmentNames: (string | undefined)[]) =>
+    chat.send({ text: body, models: m.selected, thinking: thinking === 'auto' ? undefined : thinking, attachmentIds, attachmentNames: attachmentNames.map((n) => n ?? 'file') }).then(refreshMe);
+
+  /** Ask the same prompt again with its original files, without touching the draft being typed. */
+  const regenerate = (prompt: MessageRow) => {
+    const files = prompt.attachments ?? [];
+    void deliver(prompt.content, files.map((f) => f.asset_id), files.map((f) => f.name));
   };
 
   const attach = async (pick: () => Promise<PickedFile | null>) => {
@@ -123,7 +135,7 @@ export function ChatScreen({ id }: { id?: string }) {
               <IconButton icon="copy-outline" label="Copy" size={18} onPress={() => void Clipboard.setStringAsync(a.content)} />
               <IconButton icon="share-outline" label="Share" size={18} onPress={() => void Share.share({ message: a.content })} />
               <IconButton icon={reader.speakingKey === a.key ? 'stop-circle-outline' : 'volume-high-outline'} label={reader.speakingKey === a.key ? 'Stop reading' : 'Read aloud'} size={18} onPress={() => void reader.speak(a.key, a.content)} />
-              {t.user && !chat.busy ? <IconButton icon="refresh" label="Regenerate" size={18} onPress={() => send(t.user!.content)} /> : null}
+              {t.user && !chat.busy ? <IconButton icon="refresh" label="Regenerate" size={18} onPress={() => regenerate(t.user!)} /> : null}
             </View>
           ) : null}
         </View>
