@@ -1,7 +1,7 @@
 name: Android release launch
 on:
   push:
-    branches: [review/android-release-stability, review/online-release-fixes, main]
+    branches: [review/android-release-stability, main]
   pull_request:
     branches: [main]
   workflow_dispatch:

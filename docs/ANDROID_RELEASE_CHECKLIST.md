@@ -10,6 +10,7 @@ The previous internal test AAB compiled but closed after its splash. A build/exp
 - Explicit signed-out sign-in fallback; callback / password reset stay reachable.
 - Warm deep links and concurrent callback exchanges; no new client-side token store.
 - Debug-only RevenueCat SDK lazy loading; no changes to production purchase policy.
+- Online profile/settings access corrected to `online.profiles`; existing own-row RLS and grants verified in live database metadata; account-scoped debounce prevents stale account preference writes.
 - Password-change email request in account settings; sign-out error handling and duplicate submit guard.
 
 ## Must pass before new internal testing release

@@ -1,39 +1,41 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { appearanceEquals, normalizeAppearance, type Appearance } from '@/theme/appearance';
 import { useTheme } from '@/theme/ThemeProvider';
 import { profileApi } from '@/services/profile';
 
-/**
- * Keeps the theme in sync with `profiles.preferences.appearance`, the same field the website uses.
- * The server value wins once on sign-in; later local changes are saved back (debounced).
- */
+/** Key this component by user ID. Never let an old account's queued save target a new account. */
 export function AppearanceSync({ userId }: { userId: string }) {
   const { appearance, replaceAppearance } = useTheme();
-  const ready = useRef(false);
-  const lastSaved = useRef<Appearance | null>(null);
+  const [ready, setReady] = useState(false);
+  const lastSaved = useRef<Appearance>(appearance);
+  const queue = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     let alive = true;
-    ready.current = false;
-    profileApi.get().then(({ preferences }) => {
+    profileApi.get(userId).then(({ preferences }) => {
       if (!alive) return;
       if (preferences.appearance) {
         const remote = normalizeAppearance(preferences.appearance);
         lastSaved.current = remote;
         replaceAppearance(remote);
       }
-    }).catch(() => undefined).finally(() => { if (alive) ready.current = true; });
+      setReady(true);
+    }).catch(() => undefined); // No remote read means no automatic write-back.
     return () => { alive = false; };
   }, [userId, replaceAppearance]);
 
   useEffect(() => {
-    if (!ready.current) return undefined;
-    if (lastSaved.current && appearanceEquals(lastSaved.current, appearance)) return undefined;
+    if (!ready || appearanceEquals(lastSaved.current, appearance)) return undefined;
+    let active = true;
     const t = setTimeout(() => {
-      profileApi.savePreference('appearance', appearance).then(() => { lastSaved.current = appearance; }).catch(() => undefined);
+      queue.current = queue.current.then(async () => {
+        if (!active) return;
+        await profileApi.savePreference('appearance', appearance, userId);
+        if (active) lastSaved.current = appearance;
+      }).catch(() => undefined);
     }, 800);
-    return () => clearTimeout(t);
-  }, [appearance]);
+    return () => { active = false; clearTimeout(t); };
+  }, [appearance, ready, userId]);
 
   return null;
 }

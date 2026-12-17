@@ -30,12 +30,12 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
 
 function Gate() {
   const { colors, isDark } = useTheme();
-  const { session, loading } = useAuth();
+  const { session, me, loading } = useAuth();
   if (loading) return <View style={{ flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={colors.primary} /></View>;
   return (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      {session ? <AppearanceSync userId={session.user.id} /> : null}
+      {session && me?.id === session.user.id ? <AppearanceSync key={session.user.id} userId={session.user.id} /> : null}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
         {/* The reachable main/auth group must be the first fallback, not a deep-link handler. */}
         <Stack.Protected guard={!!session}><Stack.Screen name="(app)" /></Stack.Protected>

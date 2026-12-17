@@ -69,7 +69,7 @@ export default function Settings() {
 
   const saveName = async () => {
     setSaving(true); setNote(null);
-    try { await profileApi.updateName(name); await refreshMe(); setNote('Name saved.'); } catch (e) { setNote(toMessage(e)); } finally { setSaving(false); }
+    try { await profileApi.updateName(name, session?.user.id); await refreshMe(); setNote('Name saved.'); } catch (e) { setNote(toMessage(e)); } finally { setSaving(false); }
   };
 
   return (
