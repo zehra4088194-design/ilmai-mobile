@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { Badge, Card, ListRow, Screen, Text, Button } from '@/components';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { useAuth } from '@/features/auth/AuthProvider';
+import { toMessage } from '@/services/api';
 import { useTheme } from '@/theme/ThemeProvider';
 
 export default function Account() {
@@ -29,7 +30,7 @@ export default function Account() {
           <ListRow title="Settings" leading={<Ionicons name="settings-outline" size={22} color={colors.foreground} />} onPress={() => router.push('/settings')} />
           <ListRow title="Studios & Education" leading={<Ionicons name="sparkles-outline" size={22} color={colors.foreground} />} onPress={() => router.push('/studios')} />
         </View>
-        <Button title="Sign out" variant="outline" fullWidth onPress={() => Alert.alert('Sign out?', undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: () => void signOut() }])} />
+        <Button title="Sign out" variant="outline" fullWidth onPress={() => Alert.alert('Sign out?', undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: () => { void signOut().catch((e) => Alert.alert('Could not sign out', toMessage(e))); } }])} />
       </ScrollView>
     </Screen>
   );

@@ -11,6 +11,7 @@ The previous internal test AAB compiled but closed after its splash. A build/exp
 - Warm deep links and concurrent callback exchanges; no new client-side token store.
 - Debug-only RevenueCat SDK lazy loading; no changes to production purchase policy.
 - Online profile/settings access corrected to `online.profiles`; existing own-row RLS and grants verified in live database metadata; account-scoped debounce prevents stale account preference writes.
+- Library filters match the actual backend enum; opening/sharing refreshes signed download URLs; explicit confirmed file deletion uses the existing owner-checked API. Upload tickets must match the existing transport protocol and size is declared before bytes are allocated.
 - Password-change email request in account settings; sign-out error handling and duplicate submit guard.
 
 ## Must pass before new internal testing release
