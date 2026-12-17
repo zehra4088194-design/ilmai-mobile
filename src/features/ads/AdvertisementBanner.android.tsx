@@ -97,8 +97,8 @@ function EligibleBanner({ width }: { width: number }) {
 export function AdvertisementBanner({ width }: { width: number }) {
   const { me, session } = useAuth();
   const usableWidth = Math.floor(Math.min(width, 640));
-  if (!unitId || usableWidth < 250 || !isAdEligible(me?.plan, !!session && session.user.id === me?.id, me?.isAdmin === true)) return null;
-  return <EligibleBanner key={me!.id} width={usableWidth} />;
+  if (!unitId || usableWidth < 250 || !me || !isAdEligible(me, session?.user.id)) return null;
+  return <EligibleBanner key={me.id} width={usableWidth} />;
 }
 
 /** Expose UMP privacy choices only if required; never initialize ads on Settings. */

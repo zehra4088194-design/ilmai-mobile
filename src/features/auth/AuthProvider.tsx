@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
@@ -6,6 +6,7 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/services/supabase';
 import { meApi } from '@/services/api';
 import type { Me } from '@/types/api';
+import { createAccountRefresh } from './accountRefresh';
 import { completeAuthRedirect } from './authRedirect';
 
 // Completes any in-flight browser auth session when the app is opened by a deep link.
@@ -28,48 +29,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const userId = session?.user.id;
-  const requestVersion = useRef(0);
-  const pending = useRef<{ id: string; promise: Promise<void> } | null>(null);
-  const refreshMe = useCallback(async () => {
-    if (!userId) return;
-    if (pending.current?.id === userId) return pending.current.promise;
-    const version = ++requestVersion.current;
-    const promise = (async () => {
-      try {
-        const profile = await meApi.get();
-        if (version === requestVersion.current && profile.id === userId) setMe(profile);
-      } catch {
-        // Keep the last verified account snapshot during transient failures.
-        // Server still authorizes every usage and payment action independently.
-      }
-    })();
-    pending.current = { id: userId, promise };
-    try { await promise; }
-    finally { if (pending.current?.promise === promise) pending.current = null; }
-  }, [userId]);
+  const [account] = useState(() => createAccountRefresh(meApi.get, setMe));
+  const refreshMe = useCallback(() => account.refresh(userId), [account, userId]);
 
   // Restore the encrypted Supabase session and keep refresh-token rotation tied to app state.
   useEffect(() => {
     let alive = true;
+    let receivedAuthEvent = false;
+    const acceptSession = (next: Session | null) => {
+      account.bind(next?.user.id);
+      setSession(next);
+      setLoading(false);
+    };
     const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (alive) setSession(nextSession);
+      if (!alive) return;
+      receivedAuthEvent = true;
+      acceptSession(nextSession);
     });
     supabase.auth.getSession().then(({ data, error }) => {
-      if (!alive) return;
-      setSession(error ? null : data.session);
-      setLoading(false);
+      if (alive && !receivedAuthEvent) acceptSession(error ? null : data.session);
     }).catch(() => {
-      if (alive) { setSession(null); setLoading(false); }
+      if (alive && !receivedAuthEvent) acceptSession(null);
     });
 
     const syncRefresh = (state: string | null | undefined) => {
+      account.foreground(state === 'active');
       if (state === 'active') supabase.auth.startAutoRefresh();
       else supabase.auth.stopAutoRefresh();
     };
     syncRefresh(AppState.currentState);
     const app = AppState.addEventListener('change', syncRefresh);
-    return () => { alive = false; sub.subscription.unsubscribe(); app.remove(); supabase.auth.stopAutoRefresh(); };
-  }, []);
+    return () => { alive = false; account.foreground(false); sub.subscription.unsubscribe(); app.remove(); supabase.auth.stopAutoRefresh(); };
+  }, [account]);
 
   useEffect(() => {
     if (!userId) return undefined;
@@ -85,7 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const listener = AppState.addEventListener('change', (state) => {
       if (state === 'active') start(); else stop();
     });
-    return () => { requestVersion.current += 1; pending.current = null; stop(); listener.remove(); };
+    return () => { stop(); listener.remove(); };
   }, [userId, refreshMe]);
 
   const signIn = useCallback(async (email: string, password: string) => {
@@ -129,11 +120,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    account.invalidate();
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
-    requestVersion.current += 1;
-    setMe(null);
-  }, []);
+  }, [account]);
 
   const value = useMemo<AuthValue>(() => ({
     session, me: me && session?.user.id === me.id ? me : null, loading, refreshMe,
