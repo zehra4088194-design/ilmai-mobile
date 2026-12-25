@@ -68,6 +68,7 @@ export function ChatScreen({ id }: { id?: string }) {
   const toggleMic = () => { dictBase.current = text; void dictation.toggle(speechLanguage(text)); };
 
   const send = (override?: string) => {
+    if (!canThink || m.loading || m.error) return;
     const body = (override ?? text).trim();
     const ready = attachments.filter((a) => !a.uploading);
     if (!body && !ready.length) return;
@@ -141,7 +142,7 @@ export function ChatScreen({ id }: { id?: string }) {
           <Text variant="label" numberOfLines={1} style={{ flex: 1 }}>{m.loading ? 'Loading models…' : label}</Text>
           <Ionicons name="chevron-down" size={16} color={colors.mutedForeground} />
         </Pressable>
-        {workspaceState !== 'hidden' ? <IconButton icon={workspaceState === 'plan_locked' ? 'lock-closed-outline' : 'terminal-outline'} label="AI Workspace" onPress={openWorkspace} /> : null}
+        {(workspaceState === 'open' || workspaceState === 'plan_locked') ? <IconButton icon={workspaceState === 'plan_locked' ? 'lock-closed-outline' : 'terminal-outline'} label="AI Workspace" onPress={openWorkspace} /> : null}
         <IconButton icon="create-outline" label="New chat" onPress={() => { chat.reset(); setAttachments([]); }} />
       </View>
 
@@ -159,13 +160,13 @@ export function ChatScreen({ id }: { id?: string }) {
 
       {chat.error ? <View style={{ paddingHorizontal: 12 }}><ErrorBanner message={chat.error} onRetry={chat.conversationId ? () => void chat.load(chat.conversationId!) : undefined} /></View> : null}
       {attachError ? <View style={{ paddingHorizontal: 12 }}><ErrorBanner message={attachError} /></View> : null}
-      {chat.suggestions.length && !chat.busy ? (
+      {m.featureState('suggestions') === 'active' && chat.suggestions.length && !chat.busy ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 12 }}>
           {chat.suggestions.map((s) => <Pressable key={s} onPress={() => send(s)} style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: colors.card }}><Text variant="caption">{s}</Text></Pressable>)}
         </View>
       ) : null}
 
-      <Composer value={text} onChangeText={setText} onSend={() => send()} onStop={chat.stop} busy={chat.busy} disabled={m.loading || !m.selected.length}
+      <Composer value={text} onChangeText={setText} onSend={() => send()} onStop={chat.stop} busy={chat.busy} disabled={m.loading || !m.selected.length || !canThink || !!m.error}
         attachments={attachments} onRemoveAttachment={(aid) => setAttachments((a) => a.filter((x) => x.id !== aid))}
         onAttach={fileState === 'active' ? () => setAttachOpen(true) : undefined} canThink={canThink} thinking={thinking} onThinkingChange={setThinking}
         onEnhance={canThink ? () => void enhance() : undefined} enhancing={enhancing} onMic={voiceState === 'active' ? toggleMic : undefined} listening={dictation.listening} />

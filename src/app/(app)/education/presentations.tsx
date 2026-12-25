@@ -1,2 +1,5 @@
+import { FeatureGate } from '@/features/FeatureGate';
 import { PresentationScreen } from '@/features/education/PresentationScreen';
-export default function PresentationRoute() { return <PresentationScreen />; }
+function PresentationRoute() { return <PresentationScreen />; }
+
+export default function ProtectedTool() {return <FeatureGate featureKey="presentations"><PresentationRoute /></FeatureGate>;}

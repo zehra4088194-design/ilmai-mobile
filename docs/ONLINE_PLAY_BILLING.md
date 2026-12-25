@@ -1,0 +1,9 @@
+# Online membership and Play release checklist
+
+Online reads the same public Study student-plan catalog as the website; signup credits and daily target are centrally managed, not paid-period allowances. The same authenticated Supabase account and shared wallet are used. No customer information from RevenueCat grants access or money locally.
+
+Production Android EAS mode is `play`. Provide the **Online** app public Android RevenueCat SDK key as `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY` in the EAS production environment (not the Study key or a secret REST key). Missing/invalid keys keep checkout disabled. Native iOS purchase support is not implemented. Debug Test Store remains isolated.
+
+The central authenticated Study routes `/api/mobile/billing/online/catalog` and `/api/mobile/billing/online/reconcile` must be deployed and operational. The `online_play` offering must have the four approved packages: pro_monthly, pro_annual, elite_monthly, elite_annual. Play subscription IDs `online_student_pro` and `online_student_elite`, each with monthly/annual base plan, must match exact central verified mapping and regional price. Store mismatches disable the purchase. No local prices can be used for a Play transaction. Restore goes through the matching authenticated UUID; no customer info is treated as entitlement or credit proof. Configure RevenueCat restore behavior not to transfer purchases across users. Cancellation is managed in Google Play.
+
+Before enabling server gate, verify Play products, billing permission, RevenueCat app credentials, verified webhook authorization/scope, price sync, receipt deduplication across both apps, and the Play licensed-test flow with a test account (purchase, cancel, restore, renewal, expiration, refund, switching accounts). This branch does not enable live billing, configure external services or publish a release. Production RC key is intentionally left unset in source. 

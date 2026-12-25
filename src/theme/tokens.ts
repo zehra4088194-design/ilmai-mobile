@@ -4,7 +4,7 @@ import { channels } from '@/utils/color';
 const LIGHT = {
   background: '140 33% 97%', foreground: '156 35% 9%', card: '0 0% 100%', cardForeground: '156 35% 9%',
   muted: '140 26% 93%', mutedForeground: '152 10% 38%', border: '140 24% 87%',
-  primary: '142 71% 45%', primaryForeground: '0 0% 100%', accent: '142 50% 92%', accentForeground: '152 62% 22%',
+  primary: '152 65% 30%', primaryForeground: '0 0% 100%', accent: '142 50% 92%', accentForeground: '152 62% 22%',
   danger: '0 72% 51%', warning: '38 92% 50%', success: '152 62% 35%',
 } as const;
 const DARK = {

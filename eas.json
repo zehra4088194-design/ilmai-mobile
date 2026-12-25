@@ -46,7 +46,7 @@
         "EXPO_PUBLIC_SUPABASE_URL": "https://bvbipddsowwivuynuuuu.supabase.co",
         "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_G9iGDu8ANBo5IIvRnbCXKA_L8HX6AeN",
         "EXPO_PUBLIC_SITE_URL": "https://ilmai.online",
-        "EXPO_PUBLIC_BILLING_MODE": "account_only"
+        "EXPO_PUBLIC_BILLING_MODE": "play"
       }
     }
   },

@@ -1,3 +1,4 @@
+import { FeatureGate } from '@/features/FeatureGate';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, ScrollView, Share, Switch, View } from 'react-native';
 import { Button, Card, Chip, EmptyState, ErrorBanner, ListRow, OptionRow, Screen, Sheet, Text, TextField } from '@/components';
@@ -37,7 +38,7 @@ function JobCard({ initial }: { initial: VideoJob }) {
 }
 
 /** Native Video Studio: submit a job, then poll until it finishes (the real async API; nothing is simulated). */
-export default function VideoStudio() {
+function VideoStudio() {
   const { colors } = useTheme();
   const models = useAsync(() => videoApi.models());
   const jobs = useAsync(() => videoApi.list());
@@ -108,3 +109,5 @@ export default function VideoStudio() {
     </Screen>
   );
 }
+
+export default function ProtectedTool() {return <FeatureGate featureKey="video_generation"><VideoStudio /></FeatureGate>;}

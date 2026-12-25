@@ -3,6 +3,8 @@ import { Alert, Linking, Pressable, ScrollView, View } from 'react-native';
 import * as Speech from 'expo-speech';
 import { Button, Card, Chip, ErrorBanner, ListRow, Screen, Text, TextField } from '@/components';
 import { env } from '@/config/env';
+import { onlinePlayTransactionBusy } from '@/services/onlinePlayBilling';
+import { router } from 'expo-router';
 import { AdsPrivacyOptions } from '@/features/ads/AdvertisementBanner';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { loadVoicePrefs, saveVoicePrefs } from '@/features/voice/voicePrefs';
@@ -86,6 +88,7 @@ export default function Settings() {
           {usage.loading ? <Text muted>Loading balances…</Text> : null}
           {usage.error ? <ErrorBanner message={usage.error} onRetry={usage.reload} /> : null}
         </Section>
+        <Button title="Plans & credits" variant="outline" onPress={() => router.push('/plans')} />
         <Section title="Profile" hint="The name shown across Ilm AI.">
           <TextField value={name} onChangeText={setName} placeholder="Display name" maxLength={80} />
           <Button title={saving ? 'Saving…' : 'Save name'} disabled={saving || !name.trim() || name.trim() === (me?.name ?? '')} onPress={() => void saveName()} />
@@ -135,7 +138,7 @@ export default function Settings() {
 
         <Section title="Account">
           <Card><Text>{me?.email ?? '—'}</Text><Text variant="caption" muted>Plan: {me?.plan ?? '—'}</Text></Card>
-          <ListRow title="Delete account" subtitle="Request permanent deletion of your Ilm AI account and data" onPress={() => { void Linking.openURL(`${env.siteUrl}/delete-account`).catch(() => Alert.alert('Unable to open deletion page', 'Visit https://ilmai.online/delete-account in your browser.')); }} />
+          <ListRow title="Delete account" subtitle="Request permanent deletion of your Ilm AI account and data" onPress={() => { if (onlinePlayTransactionBusy()) { Alert.alert('Membership in progress','Finish or cancel the Google Play transaction first.'); return; } void Linking.openURL(`${env.siteUrl}/delete-account`).catch(() => Alert.alert('Unable to open deletion page', 'Visit https://ilmai.online/delete-account in your browser.')); }} />
           <Button title="Sign out" variant="outline" onPress={() => Alert.alert('Sign out?', undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: () => void signOut() }])} />
         </Section>
 

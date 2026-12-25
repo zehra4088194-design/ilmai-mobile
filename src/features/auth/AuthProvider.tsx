@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AppState } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import type { Session } from '@supabase/supabase-js';
@@ -8,6 +8,7 @@ import { meApi } from '@/services/api';
 import type { Me } from '@/types/api';
 import { createAccountRefresh } from './accountRefresh';
 import { completeAuthRedirect } from './authRedirect';
+import { onlinePlayTransactionBusy } from '@/services/onlinePlayBilling';
 
 // Completes any in-flight browser auth session when the app is opened by a deep link.
 WebBrowser.maybeCompleteAuthSession();
@@ -120,6 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    if (onlinePlayTransactionBusy()) { Alert.alert('Membership in progress','Please finish or cancel the Google Play transaction before signing out.'); return; }
     account.invalidate();
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
