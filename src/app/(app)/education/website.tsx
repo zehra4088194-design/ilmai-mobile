@@ -1,2 +1,5 @@
+import { FeatureGate } from '@/features/FeatureGate';
 import { WebsiteBuilderScreen } from '@/features/education/WebsiteBuilderScreen';
-export default function WebsiteBuilderRoute() { return <WebsiteBuilderScreen />; }
+function WebsiteBuilderRoute() { return <WebsiteBuilderScreen />; }
+
+export default function ProtectedTool() {return <FeatureGate featureKey="text_chat"><WebsiteBuilderRoute /></FeatureGate>;}

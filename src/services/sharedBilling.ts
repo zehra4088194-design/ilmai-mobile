@@ -1,6 +1,6 @@
 import { supabase } from '@/services/supabase';
-import type { BillingPlan, PaymentRecord, Subscription } from '@/types/api';
-import { mapCentralPlan } from '@/utils/sharedBilling';
+import type { PaymentRecord, Subscription } from '@/types/api';
+import { parseOnlinePlanFeed, type OnlinePlanFeed } from '@/utils/onlinePlanFeed';
 
 async function signedInId(): Promise<string> {
   const { data, error } = await supabase.auth.getSession();
@@ -16,12 +16,10 @@ async function assertSameAccount(id: string) {
  * Do not read payment raw payloads or use a service key; all mutations stay on the server.
  */
 export const sharedBillingApi = {
-  async plans(): Promise<BillingPlan[]> {
-    const { data, error } = await supabase.from('public_plans')
-      .select('id,name,description,tier,cycle,credits_per_period,period_days,display_features,sort_order,show_on_online,prices')
-      .eq('show_on_online', true).order('sort_order');
-    if (error) throw new Error('Central plans are temporarily unavailable.');
-    return (data ?? []).map(mapCentralPlan);
+  async plans(): Promise<OnlinePlanFeed> {
+    const result = await fetch('https://ilmai.study/api/public/plans?audience=online', { cache: 'no-store', headers: { 'Cache-Control': 'no-cache' } });
+    if (!result.ok) throw new Error('Central plans are temporarily unavailable.');
+    return parseOnlinePlanFeed(await result.json());
   },
   async subscriptions(): Promise<Subscription[]> {
     const id = await signedInId();
