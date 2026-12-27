@@ -29,13 +29,11 @@ Never add service-role, Cloudflare, provider or Backblaze secrets — none are n
 ## Builds (EAS)
 ```bash
 npm i -g eas-cli && eas login
-eas build:configure                                   # first time only (links the project)
 eas build --profile development --platform android    # dev client (APK)
 eas build --profile preview     --platform android    # installable test APK
-eas build --profile production  --platform android    # Play Store AAB
-eas submit --profile production --platform android    # upload to Play (internal track, draft)
+eas build --profile production  --platform android --non-interactive --freeze-credentials # signed AAB only
 ```
-For an existing Windows E: drive install, use the [signed release workflow](docs/ANDROID_RELEASE.md) rather than relinking the app. The development, preview and production EAS profiles already include the public production API/Supabase values. Override them only when building against staging. Android package: `online.ilmai.app`.
+For an existing Windows E: drive install, use the [signed release workflow](docs/ANDROID_RELEASE.md) (Git or ZIP) rather than relinking the app. Never generate/reset its upload key or upload an unverified AAB. The development, preview and production EAS profiles already include the public production API/Supabase values. Override them only when building against staging. Android package: `online.ilmai.app`.
 
 ## Continuous integration
 
@@ -81,7 +79,7 @@ The `ilmai.online` API must be deployed from the latest `main` branch because th
 Admin stays on the website. All Android builds consume the same verified account, plans, balances and payment history through the existing API. No new database or client-side credit grants.
 
 - `development` / `preview` EAS APKs: direct distribution only; website billing link enabled. Users sign into the same account in their browser, complete the existing Paddle or PayPro checkout (if configured), and return to the app. The app refreshes account details on resume and offers manual refresh.
-- `production` EAS AAB: Play mode, direct checkout links and website plan prices are not presented. The native Google Play purchase flow is fail-closed unless the existing Online RevenueCat Android public key, authenticated central catalog, verified package/base plan, and regional price are all present. Existing subscriptions remain usable. See [Online Play billing](docs/ONLINE_PLAY_BILLING.md). This is not a claim of Google Play approval or verified live purchases.
+- `production` EAS AAB: Play mode, direct checkout links and website plan prices are not presented. The native Google Play purchase flow is fail-closed unless the verified Online RevenueCat Android public key (included in the production EAS profile), authenticated central catalog, verified package/base plan, and regional price are all present. Existing subscriptions remain usable. See [Online Play billing](docs/ONLINE_PLAY_BILLING.md). This is not a claim of Google Play approval or verified live purchases.
 - If building a direct APK locally, set `EXPO_PUBLIC_BILLING_MODE=direct` before bundling. Never upload that direct-purchase build to Google Play without confirming eligibility and program requirements.
 
 Reference: https://support.google.com/googleplay/android-developer/answer/9858738 and https://support.google.com/googleplay/android-developer/answer/10281818

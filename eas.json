@@ -18,7 +18,8 @@
         "EXPO_PUBLIC_SITE_URL": "https://ilmai.online",
         "EXPO_PUBLIC_BILLING_MODE": "direct",
         "EXPO_PUBLIC_ADMOB_TEST_ADS": "true"
-      }
+      },
+      "environment": "development"
     },
     "preview": {
       "distribution": "internal",
@@ -33,7 +34,8 @@
         "EXPO_PUBLIC_SITE_URL": "https://ilmai.online",
         "EXPO_PUBLIC_BILLING_MODE": "direct",
         "EXPO_PUBLIC_ADMOB_TEST_ADS": "true"
-      }
+      },
+      "environment": "preview"
     },
     "production": {
       "autoIncrement": true,
@@ -47,8 +49,10 @@
         "EXPO_PUBLIC_SUPABASE_URL": "https://bvbipddsowwivuynuuuu.supabase.co",
         "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_G9iGDu8ANBo5IIvRnbCXKA_L8HX6AeN",
         "EXPO_PUBLIC_SITE_URL": "https://ilmai.online",
-        "EXPO_PUBLIC_BILLING_MODE": "play"
-      }
+        "EXPO_PUBLIC_BILLING_MODE": "play",
+        "EXPO_PUBLIC_REVENUECAT_ANDROID_KEY": "goog_KOlQoaWZosMSJCUbhDxOnkfJtMQ"
+      },
+      "environment": "production"
     }
   },
   "submit": {
