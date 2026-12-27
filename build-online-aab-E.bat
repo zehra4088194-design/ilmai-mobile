@@ -75,16 +75,47 @@ if not "%errorlevel%"=="1" goto stop
 if not exist "%PROJECT%\" goto wrongProject
 cd /d "%PROJECT%" || goto wrongProject
 for %%F in (package.json package-lock.json app.json eas.json) do if not exist "%%F" goto wrongProject
-node -e "const f=require('fs'),p=require('./package.json'),a=require('./app.json'),e=require('./eas.json');if(!f.realpathSync.native('.').toUpperCase().startsWith('E:\\')||p.name!=='ilmai-mobile'||a.expo?.android?.package!=='online.ilmai.app'||e.build?.production?.android?.buildType!=='app-bundle')process.exit(1);if(f.existsSync('node_modules')&&f.lstatSync('node_modules').isSymbolicLink())process.exit(1)"
+node -e "const f=require('fs'),p=require('./package.json'),a=require('./app.json'),e=require('./eas.json');if(!f.realpathSync.native('.').toUpperCase().startsWith('E:\\')||p.name!=='ilmai-mobile'||a.expo?.android?.package!=='online.ilmai.app'||a.expo?.extra?.eas?.projectId!=='e2a85347-3e1d-4437-8087-675bf6eefa9f'||a.expo?.owner!=='ilmais-team'||e.build?.production?.android?.buildType!=='app-bundle'||e.cli?.appVersionSource!=='remote'||e.build?.production?.autoIncrement!==true||e.build?.production?.env?.EXPO_PUBLIC_BILLING_MODE!=='play')process.exit(1);if(f.existsSync('node_modules')&&f.lstatSync('node_modules').isSymbolicLink())process.exit(1)"
 if not "%errorlevel%"=="0" goto wrongProject
 where npx.cmd >nul 2>&1 || goto noNode
 echo Installing dependencies in %PROJECT%\node_modules ...
 call npm.cmd ci --cache="%npm_config_cache%" --no-fund --no-audit
 if not "%errorlevel%"=="0" goto installFailed
-echo Installation complete. Starting Expo EAS Build ...
-call npx.cmd --yes eas-cli@latest build --platform android --profile production
+echo Installation complete. Running release checks ...
+call npm.cmd run typecheck || goto validationFailed
+call npm.cmd run lint || goto validationFailed
+call npm.cmd test -- --runInBand || goto validationFailed
+call npx.cmd expo export --platform android || goto validationFailed
+echo.
+echo Checking the existing Expo account. If not logged in, run npx eas-cli@latest login separately.
+call npx.cmd --yes eas-cli@latest whoami || goto easFailed
+echo Compare the Android keystore SHA-256 fingerprint with the UPLOAD key certificate shown in Play Console.
+echo In the credential menu, select Android / production and VIEW existing credentials only.
+echo Do NOT generate, remove, reset or replace your upload keystore. Exit the menu after checking.
+call npx.cmd --yes eas-cli@latest credentials --platform android || goto easFailed
+choice /c YN /n /m "Existing Android upload key verified against Play Console? [Y/N] "
+if not "%errorlevel%"=="1" goto stop
+:versionCheck
+set "PLAY_LATEST="
+set /p "PLAY_LATEST=Enter the highest versionCode already uploaded to Play (all tracks; 0 for a new app): "
+node -e "const x=process.env.PLAY_LATEST;if(!/^\d+$/.test(x)||!Number.isSafeInteger(Number(x))||Number(x)>=2100000000)process.exit(1)"
+if not "%errorlevel%"=="0" goto versionCheck
+set "VERSION_JSON=%TEMP%\ilmai-online-version-%RANDOM%-%RANDOM%.json"
+call npx.cmd --yes eas-cli@latest build:version:get --platform android --profile production --json > "%VERSION_JSON%"
+if not "%errorlevel%"=="0" goto easFailed
+node -e "const j=require('fs').readFileSync(process.env.VERSION_JSON,'utf8');const x=Number(JSON.parse(j).versionCode);const latest=Number(process.env.PLAY_LATEST);if(!Number.isSafeInteger(x)||x<latest||x>=2100000000)process.exit(1);console.log('EAS remote versionCode '+x+'; next build will auto-increment above Play '+latest)"
+if "%errorlevel%"=="0" goto signedBuild
+echo EAS has no remote versionCode or it is below the latest uploaded to Play.
+echo Run: npx eas-cli@latest build:version:set --platform android --profile production
+echo Set it to AT LEAST the highest versionCode in Play Console, then rerun this script.
+goto failed
+:signedBuild
+echo Starting signed Expo EAS Build. No Play upload will be performed.
+call npx.cmd --yes eas-cli@latest build --platform android --profile production --non-interactive
 if not "%errorlevel%"=="0" goto easFailed
 echo Open the Expo build link above for the AAB and save the download on E.
+echo Before uploading, verify the AAB signer, package and versionCode:
+echo See docs\ANDROID_RELEASE.md for the Verify-Aab.ps1 command.
 goto done
 
 :space
@@ -103,6 +134,9 @@ echo Only the Online app is supported. Do not use a linked node_modules folder.
 goto failed
 :installFailed
 echo Dependency installation failed. EAS was skipped. Read the first npm error above.
+goto failed
+:validationFailed
+echo Release checks failed. No EAS build was started.
 goto failed
 :easFailed
 echo Check the Expo messages above for the build status.

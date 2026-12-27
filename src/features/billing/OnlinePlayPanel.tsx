@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Linking, View } from 'react-native';
+import { Alert, Linking } from 'react-native';
 import { Button, Card, ErrorBanner, Text } from '@/components';
 import { useAsync } from '@/hooks/useAsync';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';

@@ -11,7 +11,7 @@ import { useTheme } from '@/theme/ThemeProvider';
 /** Deep-linked tool routes enforce the same server feature policy as the visible menu. */
 export function FeatureGate({ featureKey, children }: {featureKey:string;children:ReactNode}) {
   const {me,session}=useAuth();
-  return <ScopedGate key={(session?.user.id??'')+':'+(me?.plan??'')} featureKey={featureKey}>{children}</ScopedGate>;
+  return <ScopedGate key={(session?.user.id??'')+':'+(me?.plan??'')+':'+(me?.isAdmin??false)} featureKey={featureKey}>{children}</ScopedGate>;
 }
 function ScopedGate({featureKey,children}:{featureKey:string;children:ReactNode}) {
   const {me,session}=useAuth(),{colors}=useTheme();
