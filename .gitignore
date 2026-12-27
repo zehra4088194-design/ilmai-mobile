@@ -13,6 +13,8 @@ expo-env.d.ts
 .kotlin/
 *.orig.*
 *.jks
+*.keystore
+*.pfx
 *.p8
 *.p12
 *.key
@@ -46,4 +48,12 @@ example
 .env
 .env.*
 !.env.example
-/credentials.json /credentials/
+/credentials.json
+/credentials/
+service-account*.json
+*.service-account.json
+google-service-account.json
+*.apk
+*.aab
+/SIGNED-AAB/
+/SIGNED-APK/

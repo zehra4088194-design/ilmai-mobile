@@ -4,7 +4,7 @@ Use the existing EAS project `ilmais-team/ilmai-ai` and Play app `online.ilmai.a
 
 ## Existing E: drive checkout (recommended)
 
-Install Node.js 22 LTS, Git and an existing Expo login. In CMD:
+Install Node.js 22 LTS and an existing Expo login. Git is optional if using the repository ZIP. For a Git checkout, in CMD:
 
 ```bat
 cd /d E:\ilmai-mobile
@@ -15,17 +15,11 @@ npx --yes eas-cli@latest login
 build-online-aab-E.bat
 ```
 
-If the working tree has changes, preserve them before switching/pulling; do not use hard reset. The login command is only needed if not already signed in. Use the existing team account. The wrapper keeps npm and temp on E:, offers an optional cache cleanup (choose N unless specifically needed), then installs locked dependencies and runs TypeScript, lint, Jest, and Android export.
+If the working tree has changes, preserve them before switching/pulling; do not use hard reset. For a ZIP checkout, back up the old folder, extract the latest repository into a clean `E:\\ilmai-mobile` (with `package.json` directly inside), and run `build-online-aab-E.bat` from that folder; the wrapper uses no-VCS mode without initializing Git/Expo. Never copy old local credential or build files into the new checkout. The login command is only needed if not already signed in. Use the existing team account. The wrapper keeps npm and temp on E:, offers optional cache cleanup (choose N unless specifically needed), installs locked dependencies, verifies cloud prerequisites, then runs TypeScript, lint, Jest, and Android export.
 
 Before proceeding, have Play Console → App integrity → **Upload key certificate SHA-256** and the highest versionCode already uploaded in **any** track. From the EAS credentials menu, select Android production and inspect the existing keystore, compare its fingerprint to the Upload key certificate (not the App signing certificate). Exit the menu without changing it. If it is missing or different, stop; use the old approved upload key through the normal Expo credentials process. Never generate a new one.
 
-The wrapper asks for the highest Play versionCode, verifies the remote EAS value is at least as high, then runs production EAS Build non-interactively. EAS automatically increments the versionCode. If the remote version is behind, run:
-
-```bat
-npx --yes eas-cli@latest build:version:set --platform android --profile production
-```
-
-Set the remote value to at least the highest uploaded versionCode, then run the wrapper again.
+The wrapper asks for the highest Play versionCode, verifies the remote EAS value, and offers to set the remote floor **in the same session** when absent or behind. Confirm the prompt, enter the actual highest Play code (for example 6; the next production build will be at least 7), and let the wrapper re-read it before it runs release checks. Never reduce a higher remote counter. A malformed response or exhausted versionCode stops safely. Once the production upload certificate and checks pass, the non-interactive production build uses `--freeze-credentials`, so it cannot update signing credentials. No Play upload occurs.
 
 The completed EAS build page has the signed `.aab` download. Save it to E:, then verify it before upload.
 
@@ -42,7 +36,7 @@ This checks the bundle's JAR signature, original upload certificate, application
 ## Production features and shared backend
 
 - Both native and web consume https://ilmai.study/api/public/plans?audience=online and the shared wallet. Online web must be deployed at commit e4b9957 or later for matching current credits and account entitlements.
-- Set the Online app's public Android RevenueCat key in the EAS production environment only after checking the backend's [verified Play configuration](ONLINE_PLAY_BILLING.md); otherwise native checkout remains intentionally unavailable. Never set a secret service key in Expo.
+- The verified Online Android public SDK key is now set in the `production` EAS profile; there is no separate EAS key variable to add. It belongs to the Online app within the shared `ilm AI` RevenueCat project, not the Study Android app. The EAS worker checks the effective exact key and Google Play billing mode before install; conflicting overrides stop the build. Native checkout still fails closed without the backend's [verified Play configuration](ONLINE_PLAY_BILLING.md). Never set a secret service key in Expo.
 - Native Android chat, single/compare, history, folders, projects, library, quizzes, presentations, teacher test studio, website builder, video studio, settings, usage and account screen use the same API. Admin remains web-only. Image generation is intentionally unavailable; backend-hidden or coming-soon tools are not enabled by this release. Payments depend on validated server/store configuration.
 - No paid/login/device flow is proven by a successful compile alone. Use licensed internal testing for real Play payments; do not submit a test purchase from an ordinary live account.
 

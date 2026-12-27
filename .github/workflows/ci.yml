@@ -37,6 +37,8 @@ jobs:
       - name: ESLint
         run: npm run lint
 
+      - name: Offline release preflight tests
+        run: npm run test:release
       - name: Unit tests
         run: npm test -- --runInBand
 
@@ -61,6 +63,8 @@ jobs:
         run: npm run typecheck
       - name: ESLint
         run: npm run lint
+      - name: Offline release preflight tests
+        run: npm run test:release
       - name: Unit tests
         run: npm test -- --runInBand
       - name: Export Android JavaScript
@@ -75,6 +79,7 @@ jobs:
         env:
           EXPO_PUBLIC_BILLING_MODE: play
         run: |
+          export EXPO_PUBLIC_REVENUECAT_ANDROID_KEY="$(node -p 'require("../eas.json").build.production.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY')"
           ./gradlew :app:bundleRelease --no-daemon
           test -s app/build/outputs/bundle/release/app-release.aab
       - name: Upload debug APK for device testing
