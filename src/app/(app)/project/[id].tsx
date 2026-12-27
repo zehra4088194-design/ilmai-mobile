@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Button, Card, EmptyState, ErrorBanner, IconButton, ListRow, Screen, Sheet, Text, TextField } from '@/components';
 import { useAsync } from '@/hooks/useAsync';
-import { libraryApi, projectsApi, toMessage } from '@/services/api';
+import { libraryApi, mediaApi, projectsApi, toMessage } from '@/services/api';
 import { useTheme } from '@/theme/ThemeProvider';
 
 /** Project detail: files linked to a project, add from your Library, rename, archive, delete. */
@@ -48,7 +48,7 @@ export default function ProjectDetail() {
         )}
         ListEmptyComponent={<EmptyState icon="document-attach-outline" title="No files yet" message="Add files from your Library to keep them together." actionLabel="Add files" onAction={() => setAdding(true)} />}
         renderItem={({ item }) => (
-          <ListRow title={item.name} subtitle={`${item.kind} · ${item.mime}`} leading={<Ionicons name="document-outline" size={22} color={colors.primary} />} onPress={() => void Linking.openURL(item.downloadUrl)}
+          <ListRow title={item.name} subtitle={`${item.kind} · ${item.mime}`} leading={<Ionicons name="document-outline" size={22} color={colors.primary} />} onPress={() => void mediaApi.signedUrl(item.id).then(asset => Linking.openURL(asset.url)).catch(e => setErr(toMessage(e)))}
             trailing={<IconButton icon="close" label="Remove from project" size={18} onPress={() => void act(() => projectsApi.removeAsset(id, item.id))} />} />
         )} />
 

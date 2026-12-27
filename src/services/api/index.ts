@@ -2,7 +2,7 @@ import { File } from 'expo-file-system';
 import { randomUUID } from 'expo-crypto';
 import { env } from '@/config/env';
 import type {
-  CreativeLocation, SiteCreative, UsageSummary, ConversationDetail, ImageGenerateBody, ImageGenerationResult, ImageModelsResponse, ProjectDetail, VideoCreateBody, VideoJob, VideoModelsResponse, ConversationSummary, Folder, LibraryAsset, Me, MediaAsset, ModelsResponse, Project, ThinkingEffort, UserFeature, PresentationResult, PresentationDeck, StudioLanguage, GammaStatus, GammaResult, TestConfig, TestHistoryItem, TestPolicy, TestPaper, StudentPaper, TestAnswer, TestExport, QuestionKind, QuizDetail, WebsiteResponse, WebsiteProject, WebsiteBuildCheck,
+  CreativeLocation, SiteCreative, UsageSummary, ConversationDetail, ImageGenerateBody, ImageGenerationResult, ImageModelsResponse, ProjectDetail, VideoCreateBody, VideoJob, VideoModelsResponse, ConversationSummary, Folder, LibraryAsset, Me, MediaAsset, ModelsResponse, Project, LibraryKind, ThinkingEffort, UserFeature, PresentationResult, PresentationDeck, StudioLanguage, GammaStatus, GammaResult, TestConfig, TestHistoryItem, TestPolicy, TestPaper, StudentPaper, TestAnswer, TestExport, QuestionKind, QuizDetail, WebsiteResponse, WebsiteProject, WebsiteBuildCheck,
 } from '@/types/api';
 import { supabase } from '../supabase';
 import { ApiClient } from './client';
@@ -68,6 +68,7 @@ export const mediaApi = {
     return assetId;
   },
   signedUrl: (id: string) => api.get<MediaAsset>(`/api/media/${id}`),
+  remove: (id: string) => api.delete<{ ok: true; id: string }>(`/api/media/${id}`),
 };
 
 export const projectsApi = {
@@ -80,7 +81,7 @@ export const projectsApi = {
   removeAsset: (id: string, assetId: string) => api.request<{ ok: true }>('DELETE', `/api/projects/${id}/assets`, { body: { assetId } }),
 };
 export const libraryApi = {
-  list: (q: { kind?: string; q?: string; projectId?: string } = {}) => api.get<{ assets: LibraryAsset[] }>('/api/library', { query: q }).then((r) => r.assets),
+  list: (q: { kind?: LibraryKind; q?: string; projectId?: string } = {}) => api.get<{ assets: LibraryAsset[] }>('/api/library', { query: q }).then((r) => r.assets),
 };
 export { sharedBillingApi as billingApi } from '../sharedBilling';
 

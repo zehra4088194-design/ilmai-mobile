@@ -50,10 +50,12 @@ function CustomColor({ label, current, onApply }: { label: string; current: stri
 /** Website Settings parity: profile name, appearance (synced with the account), voice, account and legal links. */
 export default function Settings() {
   const { appearance: a, setAppearance } = useTheme();
-  const { me, signOut, refreshMe } = useAuth();
+  const { me, signOut, refreshMe, requestPasswordChange } = useAuth();
   const [edited, setName] = useState<string | null>(null);
   const name = edited ?? me?.name ?? '';
   const [saving, setSaving] = useState(false);
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordStatus, setPasswordStatus] = useState<'sent' | 'failed' | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [voice, setVoice] = useState<VoicePrefs>(DEFAULT_VOICE_PREFS);
   const [voices, setVoices] = useState<DeviceVoice[]>([]);
@@ -71,6 +73,14 @@ export default function Settings() {
   const saveName = async () => {
     setSaving(true); setNote(null);
     try { await profileApi.updateName(name); await refreshMe(); setNote('Name saved.'); } catch (e) { setNote(toMessage(e)); } finally { setSaving(false); }
+  };
+
+  const sendPasswordChange = async () => {
+    if (passwordBusy || passwordStatus === 'sent' || !me?.email) return;
+    setPasswordBusy(true); setPasswordStatus(null);
+    try { await requestPasswordChange(); setPasswordStatus('sent'); }
+    catch { setPasswordStatus('failed'); }
+    finally { setPasswordBusy(false); }
   };
 
   return (
@@ -138,6 +148,15 @@ export default function Settings() {
 
         <Section title="Account">
           <Card><Text>{me?.email ?? '—'}</Text><Text variant="caption" muted>Plan: {me?.plan ?? '—'}</Text></Card>
+          <Card style={{ gap: 8 }}>
+            <Text variant="label">Change password</Text>
+            <Text muted>Verify your email first. Your password applies to both Ilm AI Online and Study.</Text>
+            {passwordStatus === 'sent' ? <Text>Check your inbox and spam folder. Open the email on this device to continue.</Text> : <Button title="Send password change email" variant="outline" loading={passwordBusy} disabled={passwordBusy || !me?.email} onPress={() => Alert.alert('Change password?', `Send a secure password change link to ${me?.email}?`, [{text:'Cancel',style:'cancel'},{text:'Send email',onPress:()=>void sendPasswordChange()}])} />}
+            {passwordStatus === 'failed' ? <>
+              <Text muted>Could not send the link. If browser verification is required, use the secure website reset page.</Text>
+              <Button title="Open secure password reset" variant="outline" onPress={() => void Linking.openURL(`${env.siteUrl}/forgot-password`).catch(() => Alert.alert('Unable to open password reset','Visit ilmai.online/forgot-password.'))} />
+            </> : null}
+          </Card>
           <ListRow title="Delete account" subtitle="Request permanent deletion of your Ilm AI account and data" onPress={() => { if (onlinePlayTransactionBusy()) { Alert.alert('Membership in progress','Finish or cancel the Google Play transaction first.'); return; } void Linking.openURL(`${env.siteUrl}/delete-account`).catch(() => Alert.alert('Unable to open deletion page', 'Visit https://ilmai.online/delete-account in your browser.')); }} />
           <Button title="Sign out" variant="outline" onPress={() => Alert.alert('Sign out?', undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: () => void signOut() }])} />
         </Section>

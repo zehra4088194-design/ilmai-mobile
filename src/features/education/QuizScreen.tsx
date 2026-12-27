@@ -3,21 +3,28 @@ import { useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { Button, Card, Chip, ErrorBanner, Screen, Text, TextField } from '@/components';
-import { quizApi, toMessage } from '@/services/api';
+import { conversationsApi, quizApi, toMessage } from '@/services/api';
 import type { QuizDetail } from '@/types/api';
+import { useAuth } from '@/features/auth/AuthProvider';
+import { hasArabicScript } from '@/utils/script';
 import { useTheme } from '@/theme/ThemeProvider';
 
 const LAST_QUIZ_KEY = 'ilmai-mobile-last-quiz';
 
 export function QuizScreen() {
   const { colors } = useTheme();
-  const params = useLocalSearchParams<{ quizId?: string | string[] }>();
+  const { session } = useAuth();
+  const lastQuizKey = session?.user.id ? `${LAST_QUIZ_KEY}-${session.user.id}` : null;
+  const params = useLocalSearchParams<{ quizId?: string | string[]; conversationId?: string | string[]; fresh?: string }>();
+  const conversationId = Array.isArray(params.conversationId) ? params.conversationId[0] : params.conversationId;
+  const fresh = params.fresh === '1';
   const routeQuizId = Array.isArray(params.quizId) ? params.quizId[0] : params.quizId;
   const [topic, setTopic] = useState('');
   const [count, setCount] = useState(10);
   const [difficulty, setDifficulty] = useState<'easy'|'medium'|'hard'>('medium');
   const [kind, setKind] = useState<'mcq'|'tf'|'mixed'>('mcq');
-  const [language, setLanguage] = useState('English');
+  const [language, setLanguage] = useState('Auto');
+  const [context, setContext] = useState<string | undefined>();
   const [quiz, setQuiz] = useState<QuizDetail['quiz'] | null>(null);
   const [answers, setAnswers] = useState<number[]>([]);
   const [score, setScore] = useState<{ score: number; total: number } | null>(null);
@@ -29,29 +36,42 @@ export function QuizScreen() {
   useEffect(() => {
     let active = true;
     void (async () => {
-      const id = routeQuizId || await SecureStore.getItemAsync(LAST_QUIZ_KEY);
+      if (fresh && !routeQuizId) {
+        if (conversationId) {
+          const detail = await conversationsApi.get(conversationId);
+          if (!active) return;
+          const lastUser = [...detail.messages].reverse().find(message => message.role === 'user');
+          const lastAnswer = [...detail.messages].reverse().find(message => message.role === 'assistant' && !message.meta?.kind);
+          setTopic(lastUser?.content.slice(0, 120) ?? '');
+          setContext(lastAnswer?.content.slice(0, 4000));
+        }
+        return;
+      }
+      const id = routeQuizId || (lastQuizKey ? await SecureStore.getItemAsync(lastQuizKey) : null);
       if (!id) return;
       const result = await quizApi.get(id);
       if (!active) return;
       setQuiz(result.quiz);
       setAnswers(result.lastAttempt?.answers ?? result.quiz.questions.map(() => -1));
-      if (result.lastAttempt) setScore({ score: result.lastAttempt.score, total: result.lastAttempt.total });
+      setScore(result.lastAttempt ? { score: result.lastAttempt.score, total: result.lastAttempt.total } : null);
       setStartedAt(Date.now());
-      await SecureStore.setItemAsync(LAST_QUIZ_KEY, id);
-    })().catch(() => undefined).finally(() => { if (active) setLoadingPrevious(false); });
+      if (lastQuizKey) await SecureStore.setItemAsync(lastQuizKey, id).catch(() => undefined);
+    })().catch(e => { if (active && (routeQuizId || conversationId)) setError(toMessage(e)); }).finally(() => { if (active) setLoadingPrevious(false); });
     return () => { active = false; };
-  }, [routeQuizId]);
+  }, [routeQuizId, conversationId, fresh, lastQuizKey]);
 
   const answered = useMemo(() => answers.filter((a) => a >= 0).length, [answers]);
 
   async function generate() {
-    if (busy || topic.trim().length < 3) return;
+    if (busy || loadingPrevious || topic.trim().length < 3) return;
     setBusy(true); setError(null); setScore(null); setQuiz(null);
     try {
-      const created = await quizApi.generate({ topic: topic.trim(), count, difficulty, kind, language });
+      const resolvedLanguage = language === 'Auto' ? (hasArabicScript(topic) ? 'Urdu' : 'English') : language;
+      const created = await quizApi.generate({ topic: topic.trim(), count, difficulty, kind,
+        language: resolvedLanguage, ...(conversationId ? { conversationId, context } : {}) });
       const result = await quizApi.get(created.quizId);
       setQuiz(result.quiz); setAnswers(result.quiz.questions.map(() => -1)); setScore(null); setStartedAt(Date.now());
-      await SecureStore.setItemAsync(LAST_QUIZ_KEY, created.quizId);
+      if (lastQuizKey) await SecureStore.setItemAsync(lastQuizKey, created.quizId).catch(() => undefined);
     } catch (e) { setError(toMessage(e)); }
     finally { setBusy(false); setLoadingPrevious(false); }
   }
@@ -102,12 +122,13 @@ export function QuizScreen() {
         </> : <>
           <Card style={{ gap: 12 }}>
             <Text variant="heading">Build a quiz</Text>
-            <TextField label="Topic" value={topic} onChangeText={setTopic} placeholder="e.g. Pakistan history, Class 8 science" />
+            {conversationId ? <Text muted>This quiz will be saved in the current chat.{context ? ' It can use the latest answer as study context.' : ''}</Text> : null}
+            <TextField label="Topic" value={topic} onChangeText={setTopic} placeholder="e.g. Pakistan history, Class 8 science" maxLength={500} />
             <View style={{ gap: 8 }}><Text variant="label">Question count</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{[5, 10, 15, 20].map((n) => <Chip key={n} label={`${n}`} selected={count === n} onPress={() => setCount(n)} />)}</View></View>
             <View style={{ gap: 8 }}><Text variant="label">Difficulty</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{(['easy','medium','hard'] as const).map((v) => <Chip key={v} label={v} selected={difficulty === v} onPress={() => setDifficulty(v)} />)}</View></View>
             <View style={{ gap: 8 }}><Text variant="label">Question type</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{(['mcq','tf','mixed'] as const).map((v) => <Chip key={v} label={v === 'tf' ? 'True / False' : v.toUpperCase()} selected={kind === v} onPress={() => setKind(v)} />)}</View></View>
-            <View style={{ gap: 8 }}><Text variant="label">Language</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{['English','Urdu','Roman Urdu'].map((v) => <Chip key={v} label={v} selected={language === v} onPress={() => setLanguage(v)} />)}</View></View>
-            <Button title={busy ? 'Writing questions…' : 'Generate quiz'} loading={busy} disabled={busy || topic.trim().length < 3} fullWidth onPress={() => void generate()} />
+            <View style={{ gap: 8 }}><Text variant="label">Language</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{['Auto','English','Urdu','Roman Urdu'].map((v) => <Chip key={v} label={v} selected={language === v} onPress={() => setLanguage(v)} />)}</View></View>
+            <Button title={busy ? 'Writing questions…' : 'Generate quiz'} loading={busy} disabled={busy || loadingPrevious || topic.trim().length < 3} fullWidth onPress={() => void generate()} />
             <Text variant="caption" muted>Quiz generation uses the backend&apos;s free-model route and does not charge Ilm AI credits.</Text>
           </Card>
           {loadingPrevious ? <ActivityIndicator color={colors.primary} /> : null}

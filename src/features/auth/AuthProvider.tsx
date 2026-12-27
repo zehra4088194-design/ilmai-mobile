@@ -19,6 +19,7 @@ type AuthValue = {
   signInWithGoogle: () => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<{ needsConfirmation: boolean }>;
   resetPassword: (email: string) => Promise<void>;
+  requestPasswordChange: () => Promise<void>;
   signOut: () => Promise<void>;
   refreshMe: () => Promise<void>;
 };
@@ -120,6 +121,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) throw error;
   }, []);
 
+
+  const requestPasswordChange = useCallback(async () => {
+    if (!userId) throw new Error('Please sign in again.');
+    const { data, error } = await supabase.auth.getUser();
+    if (error || data.user?.id !== userId || !data.user.email || !data.user.email_confirmed_at) {
+      throw new Error('Sign in again using your verified email account.');
+    }
+    const current = await supabase.auth.getSession();
+    if (current.data.session?.user.id !== userId) throw new Error('Your account changed. Sign in again.');
+    const result = await supabase.auth.resetPasswordForEmail(data.user.email, {
+      redirectTo: Linking.createURL('auth/reset-password'),
+    });
+    if (result.error) throw result.error;
+  }, [userId]);
+
   const signOut = useCallback(async () => {
     if (onlinePlayTransactionBusy()) { Alert.alert('Membership in progress','Please finish or cancel the Google Play transaction before signing out.'); return; }
     account.invalidate();
@@ -129,8 +145,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthValue>(() => ({
     session, me: me && session?.user.id === me.id ? me : null, loading, refreshMe,
-    signIn, signInWithGoogle, signUp, resetPassword, signOut,
-  }), [session, me, loading, refreshMe, signIn, signInWithGoogle, signUp, resetPassword, signOut]);
+    signIn, signInWithGoogle, signUp, resetPassword, requestPasswordChange, signOut,
+  }), [session, me, loading, refreshMe, signIn, signInWithGoogle, signUp, resetPassword, requestPasswordChange, signOut]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

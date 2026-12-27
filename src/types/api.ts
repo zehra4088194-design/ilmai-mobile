@@ -45,6 +45,8 @@ export type UploadLimits = Record<string, unknown>;
 export type MediaAsset = { id: string; kind: string; mime: string; name: string; url: string; expiresIn: number };
 
 export type Project = { id: string; name: string; description: string; status: string; created_at: string; updated_at: string; assetCount: number };
+export const LIBRARY_KINDS = ['all', 'image', 'video', 'audio', 'pdf', 'pptx', 'docx', 'file'] as const;
+export type LibraryKind = typeof LIBRARY_KINDS[number];
 export type LibraryAsset = { id: string; kind: string; mime: string; sizeBytes: number; name: string; prompt: string | null; model: string | null; createdAt: string; downloadUrl: string };
 
 export type BillingPlan = {

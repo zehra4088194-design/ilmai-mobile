@@ -44,9 +44,9 @@ jobs:
         run: npx expo export --platform android
 
   revenuecat-native:
-    name: RevenueCat SDK install, validation and debug APK
+    name: Native Android debug APK and release bundle compile
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -70,6 +70,13 @@ jobs:
       - name: Compile Android debug APK
         working-directory: android
         run: ./gradlew :app:assembleDebug --no-daemon
+      - name: Compile production-shaped release AAB (CI only, not a Play upload)
+        working-directory: android
+        env:
+          EXPO_PUBLIC_BILLING_MODE: play
+        run: |
+          ./gradlew :app:bundleRelease --no-daemon
+          test -s app/build/outputs/bundle/release/app-release.aab
       - name: Upload debug APK for device testing
         uses: actions/upload-artifact@v4
         with:

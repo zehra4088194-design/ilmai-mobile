@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { router } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
 import { Alert, FlatList, Pressable, Share, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
-import { AssistantMessage, Composer, EmptyState, ErrorBanner, IconButton, Logo, ModelPicker, ProviderLogo, Screen, Text, UserBubble, type PendingAttachment } from '@/components';
+import { AssistantMessage, Chip, Composer, EmptyState, ErrorBanner, IconButton, Logo, ModelPicker, ProviderLogo, Screen, Text, UserBubble, type PendingAttachment } from '@/components';
 import { AdvertisementBanner } from '@/features/ads/AdvertisementBanner';
 import { CompareTurn } from '@/features/compare/CompareTurn';
 import { useModels } from '@/hooks/useModels';
@@ -42,12 +42,19 @@ export function ChatScreen({ id }: { id?: string }) {
     (message) => setAttachError(message),
   );
 
-  useEffect(() => { if (id) void chat.load(id); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Refresh on return from a quiz generator; do not reload during an in-flight streaming turn.
+  const refreshChat = useRef({ id: chat.conversationId, busy: chat.busy, load: chat.load });
+  useEffect(() => { refreshChat.current = { id: chat.conversationId, busy: chat.busy, load: chat.load }; }, [chat.conversationId, chat.busy, chat.load]);
+  useFocusEffect(useCallback(() => {
+    const state = refreshChat.current;
+    if (state.id && !state.busy) void state.load(state.id);
+  }, []));
   useEffect(() => { if (chat.turns.length) setTimeout(() => list.current?.scrollToEnd({ animated: true }), 80); }, [chat.turns.length, chat.busy]);
 
   const selectedModels = m.selected.map((sid) => m.models.find((x) => x.id === sid)).filter((x): x is NonNullable<typeof x> => !!x);
   const label = selectedModels.length > 1 ? `${selectedModels.length} models` : selectedModels[0] ? (selectedModels[0].id === 'auto' ? 'Ilm AI Auto' : cleanModelName(selectedModels[0].name)) : 'Choose model';
   const canThink = m.featureState('text_chat') === 'active';
+  const quizOn = m.featureState('quiz') === 'active';
   // AI Workspace entry: the backend feature list is the only source of truth (hidden -> absent from the list -> no entry).
   const workspaceState = workspaceEntryMode(m.featureState('ai_workspace'));
   const openWorkspace = () => {
@@ -68,17 +75,24 @@ export function ChatScreen({ id }: { id?: string }) {
   const toggleMic = () => { dictBase.current = text; void dictation.toggle(speechLanguage(text)); };
 
   const send = (override?: string) => {
-    if (!canThink || m.loading || m.error) return;
+    if (!canThink || m.loading || m.error || chat.busy || chat.loading || !m.selected.length || attachments.some(a => a.uploading)) return;
     const body = (override ?? text).trim();
     const ready = attachments.filter((a) => !a.uploading);
     if (!body && !ready.length) return;
-    setText('');
-    setAttachments([]);
-    void chat.send({ text: body, models: m.selected, thinking: thinking === 'auto' ? undefined : thinking, attachmentIds: ready.map((a) => a.id), attachmentNames: ready.map((a) => a.name) });
+    const draft = text;
+    const ids = ready.map(a => a.id);
+    void chat.send({ text: body, models: m.selected, thinking: thinking === 'auto' ? undefined : thinking,
+      attachmentIds: ids, attachmentNames: ready.map(a => a.name), suggest: m.featureState('suggestions') === 'active',
+      onCommitted: () => {
+        if (override === undefined) setText(current => current === draft ? '' : current);
+        setAttachments(current => current.filter(a => !ids.includes(a.id)));
+      },
+    });
   };
 
   const attach = async (pick: () => Promise<PickedFile | null>) => {
     setAttachOpen(false); setAttachError(null);
+    if (fileState !== 'active' || chat.busy || m.loading || m.error) return;
     const f = await pick().catch(() => null);
     if (!f) return;
     const temp = `up-${Date.now()}`;
@@ -136,16 +150,21 @@ export function ChatScreen({ id }: { id?: string }) {
     <Screen keyboard edges={['top']}>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, gap: 6 }}>
         <Logo size={30} />
-        <Pressable onPress={() => setPickerOpen(true)} accessibilityRole="button" accessibilityLabel="Choose model" disabled={m.loading}
+        <Pressable onPress={() => setPickerOpen(true)} accessibilityRole="button" accessibilityLabel="Choose model" disabled={m.loading || chat.busy}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, paddingHorizontal: 10, height: 38, borderRadius: 19, backgroundColor: colors.muted }}>
           {selectedModels[0] ? <ProviderLogo provider={selectedModels[0].provider} size={22} /> : null}
           <Text variant="label" numberOfLines={1} style={{ flex: 1 }}>{m.loading ? 'Loading models…' : label}</Text>
           <Ionicons name="chevron-down" size={16} color={colors.mutedForeground} />
         </Pressable>
         {(workspaceState === 'open' || workspaceState === 'plan_locked') ? <IconButton icon={workspaceState === 'plan_locked' ? 'lock-closed-outline' : 'terminal-outline'} label="AI Workspace" onPress={openWorkspace} /> : null}
-        <IconButton icon="create-outline" label="New chat" onPress={() => { chat.reset(); setAttachments([]); }} />
+        <IconButton icon="create-outline" label="New chat" disabled={chat.busy || chat.loading || attachments.some(a => a.uploading)} onPress={() => { if (id) router.replace('/(app)/(tabs)'); else { chat.reset(); setAttachments([]); setText(''); } }} />
       </View>
 
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 4 }}>
+        {m.multi && canThink && !chat.busy ? <Chip label={m.compareMode ? 'Compare models ✓' : 'Single model'} selected={m.compareMode} onPress={() => m.setCompareMode(!m.compareMode)} /> : null}
+        {!chat.busy && quizOn ? <Chip label="Create quiz" onPress={() => router.push({ pathname: '/education/quiz', params: { fresh: '1', ...(chat.conversationId ? { conversationId: chat.conversationId } : {}) } })} /> : null}
+        {!chat.busy && canThink ? <Chip label="Build website" onPress={() => router.push('/education/website')} /> : null}
+      </View>
       {m.error ? <View style={{ padding: 12 }}><ErrorBanner message={m.error} onRetry={m.retry} /></View> : null}
 
       <FlatList ref={list} data={chat.turns} keyExtractor={(t) => t.key} renderItem={renderTurn} keyboardShouldPersistTaps="handled"
@@ -166,12 +185,12 @@ export function ChatScreen({ id }: { id?: string }) {
         </View>
       ) : null}
 
-      <Composer value={text} onChangeText={setText} onSend={() => send()} onStop={chat.stop} busy={chat.busy} disabled={m.loading || !m.selected.length || !canThink || !!m.error}
+      <Composer value={text} onChangeText={setText} onSend={() => send()} onStop={chat.stop} busy={chat.busy} disabled={m.loading || chat.loading || !m.selected.length || !canThink || !!m.error}
         attachments={attachments} onRemoveAttachment={(aid) => setAttachments((a) => a.filter((x) => x.id !== aid))}
         onAttach={fileState === 'active' ? () => setAttachOpen(true) : undefined} canThink={canThink} thinking={thinking} onThinkingChange={setThinking}
         onEnhance={canThink ? () => void enhance() : undefined} enhancing={enhancing} onMic={voiceState === 'active' ? toggleMic : undefined} listening={dictation.listening} />
 
-      <ModelPicker visible={pickerOpen} onClose={() => setPickerOpen(false)} models={m.models} selected={m.selected} onToggle={m.toggle} max={m.multi ? m.maxParallel : 1} />
+      <ModelPicker visible={pickerOpen} onClose={() => setPickerOpen(false)} models={m.models} selected={m.selected} onToggle={m.toggle} max={m.compareMode && m.multi ? m.maxParallel : 1} />
       <Sheet visible={attachOpen} onClose={() => setAttachOpen(false)} title="Attach" height="38%">
         <ListRow title="Photo library" leading={<Ionicons name="image-outline" size={22} color={colors.foreground} />} onPress={() => void attach(pickImage)} />
         <ListRow title="Camera" leading={<Ionicons name="camera-outline" size={22} color={colors.foreground} />} onPress={() => void attach(takePhoto)} />

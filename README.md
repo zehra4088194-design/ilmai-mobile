@@ -35,7 +35,7 @@ eas build --profile preview     --platform android    # installable test APK
 eas build --profile production  --platform android    # Play Store AAB
 eas submit --profile production --platform android    # upload to Play (internal track, draft)
 ```
-The development, preview and production EAS profiles already include the public production API/Supabase values. Override them only when building against staging. Android package: `online.ilmai.app`.
+For an existing Windows E: drive install, use the [signed release workflow](docs/ANDROID_RELEASE.md) rather than relinking the app. The development, preview and production EAS profiles already include the public production API/Supabase values. Override them only when building against staging. Android package: `online.ilmai.app`.
 
 ## Continuous integration
 
@@ -59,7 +59,7 @@ Native Workspace (AI / Terminal / Files / Editor / Preview) over the backend's p
 ## Quality gates
 ```bash
 npm run typecheck   # tsc --noEmit
-npm test            # jest-expo (16 tests: API client, secure storage, grouping, utils)
+npm test -- --runInBand # jest-expo
 npm run lint        # expo lint
 npx expo export --platform android   # verifies the JS bundle compiles
 ```
@@ -81,15 +81,15 @@ The `ilmai.online` API must be deployed from the latest `main` branch because th
 Admin stays on the website. All Android builds consume the same verified account, plans, balances and payment history through the existing API. No new database or client-side credit grants.
 
 - `development` / `preview` EAS APKs: direct distribution only; website billing link enabled. Users sign into the same account in their browser, complete the existing Paddle or PayPro checkout (if configured), and return to the app. The app refreshes account details on resume and offers manual refresh.
-- `production` EAS AAB: account-access-only; the direct checkout link and web plan prices are not presented. Existing subscriptions are usable. This is not a claim of Google Play approval; review the full app and store policy before submission. Native Google Play Billing is not integrated.
+- `production` EAS AAB: Play mode, direct checkout links and website plan prices are not presented. The native Google Play purchase flow is fail-closed unless the existing Online RevenueCat Android public key, authenticated central catalog, verified package/base plan, and regional price are all present. Existing subscriptions remain usable. See [Online Play billing](docs/ONLINE_PLAY_BILLING.md). This is not a claim of Google Play approval or verified live purchases.
 - If building a direct APK locally, set `EXPO_PUBLIC_BILLING_MODE=direct` before bundling. Never upload that direct-purchase build to Google Play without confirming eligibility and program requirements.
 
 Reference: https://support.google.com/googleplay/android-developer/answer/9858738 and https://support.google.com/googleplay/android-developer/answer/10281818
 
 ## RevenueCat Test Store preparation
 
-See [docs/REVENUECAT_TEST.md](docs/REVENUECAT_TEST.md). Run `node scripts/enable-revenuecat-test.mjs` to install the SDK and apply the prepared Android debug-only test panel with a real npm-generated lockfile. The production app remains account-only until server-side settlement is implemented.
+See [docs/REVENUECAT_TEST.md](docs/REVENUECAT_TEST.md) for the isolated debug Test Store flow. The SDK is included in the lockfile. Production checkout remains gated by the separate authenticated Play catalog, never by debug credentials.
 
 ### RevenueCat SDK is now committed
 
-Run `npm ci` directly; the previous optional installer is superseded. See [RevenueCat Test Store setup](docs/REVENUECAT_TEST.md). The exact native dependency lock was generated and validated in CI. Production purchases remain off until server settlement and Play credentials are verified.
+Run `npm ci` directly; the previous optional installer is superseded. See [RevenueCat Test Store setup](docs/REVENUECAT_TEST.md). The exact native dependency lock was generated and validated in CI. Production purchases fail closed until the verified server settlement and Play credentials are available.

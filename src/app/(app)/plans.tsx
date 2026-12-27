@@ -6,10 +6,9 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import { RevenueCatTestPanel, revenueCatTestEnabled } from '@/features/billing/RevenueCatTestPanel';
 import { useAsync } from '@/hooks/useAsync';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
-import { billingApi, toMessage, usageApi } from '@/services/api';
+import { billingApi, meApi, toMessage, usageApi } from '@/services/api';
 import { useTheme } from '@/theme/ThemeProvider';
 import { fmtDate, fmtNum } from '@/utils/format';
-import { meApi } from '@/services/api';
 import { onlinePlanFeatures } from '@/utils/onlinePlanFeed';
 import { OnlinePlayPanel, onlinePlayEnabled } from '@/features/billing/OnlinePlayPanel';
 
