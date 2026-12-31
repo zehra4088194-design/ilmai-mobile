@@ -31,7 +31,7 @@ Install JDK 17+ with `java`, `jarsigner`, and `keytool` on PATH. Obtain the offi
 powershell -NoProfile -File scripts\Verify-Aab.ps1 -Aab "E:\ilmAI-Build\online.aab" -UploadSha256 "YOUR_PLAY_UPLOAD_CERT_SHA256" -LatestPlayVersionCode 123 -BundletoolJar "E:\ilmAI-Build\bundletool-all.jar"
 ```
 
-This checks the bundle's JAR signature, original upload certificate, application package and versionCode. Do not upload unless it reports VERIFIED. Review internal-track device testing and Play's current requirements before release.
+This checks the bundle's JAR signature, original upload certificate, application package, versionCode and the actual DEX Room WorkDatabase constructor needed for Android startup. See the [version 4 native crash repair](ANDROID_STARTUP_REPAIR.md). Do not upload unless it reports VERIFIED. Review internal-track device testing and Play's current requirements before release.
 
 ## Production features and shared backend
 

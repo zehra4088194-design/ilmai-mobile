@@ -25,5 +25,7 @@ $raw = (& java.exe -jar $BundletoolJar dump manifest "--bundle=$Aab" '--xpath=/m
 if ($LASTEXITCODE -ne 0 -or $raw -notmatch '^\d+$') { throw 'Unable to read AAB versionCode.' }
 $version = [long]$raw
 if ($version -le $LatestPlayVersionCode) { throw "VersionCode $version must exceed your latest uploaded Play versionCode ($LatestPlayVersionCode)." }
+& node.exe (Join-Path $PSScriptRoot "verify-android-startup.cjs") $Aab
+if ($LASTEXITCODE -ne 0) { throw "Android Room startup constructor verification failed. Do not upload." }
 Write-Host "VERIFIED: signed Online AAB, package $package, versionCode $version, existing Play upload certificate matches."
 Write-Host "Bundle: $Aab"
