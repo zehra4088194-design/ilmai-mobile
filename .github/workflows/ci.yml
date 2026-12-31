@@ -48,7 +48,7 @@ jobs:
   revenuecat-native:
     name: Native Android debug APK and release bundle compile
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
         with:
@@ -74,14 +74,23 @@ jobs:
       - name: Compile Android debug APK
         working-directory: android
         run: ./gradlew :app:assembleDebug --no-daemon
-      - name: Compile production-shaped release AAB (CI only, not a Play upload)
+      - name: Compile unsigned production-shaped release AAB (CI only, not a Play upload)
         working-directory: android
         env:
           EXPO_PUBLIC_BILLING_MODE: play
         run: |
           export EXPO_PUBLIC_REVENUECAT_ANDROID_KEY="$(node -p 'require("../eas.json").build.production.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY')"
+          node ../scripts/prepare-unsigned-ci-release.cjs
           ./gradlew :app:bundleRelease --no-daemon
           test -s app/build/outputs/bundle/release/app-release.aab
+          jar tf app/build/outputs/bundle/release/app-release.aab > "$RUNNER_TEMP/ilmai-online-aab-entries.txt"
+          if grep -Eiq '^META-INF/([^/]+\.(SF|RSA|DSA|EC)|SIG-[^/]+)$' "$RUNNER_TEMP/ilmai-online-aab-entries.txt"; then
+            echo "CI review AAB must be unsigned"; exit 1
+          fi
+          node ../scripts/verify-android-startup.cjs app/build/outputs/bundle/release/app-release.aab
+      - name: Cold-start exact unsigned release on disposable Android 36 emulator
+        timeout-minutes: 20
+        run: bash scripts/ci-android-cold-start.sh
       - name: Upload debug APK for device testing
         uses: actions/upload-artifact@v4
         with:

@@ -35,6 +35,7 @@
     },
     "plugins": [
       "expo-router",
+      "./plugins/withAndroidStartupSafety",
       [
         "expo-splash-screen",
         {

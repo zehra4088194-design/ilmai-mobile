@@ -66,7 +66,7 @@
     "lint": "expo lint",
     "test": "jest",
     "typecheck": "tsc --noEmit",
-    "test:release": "node --test scripts/preflight-online-release.node-test.cjs",
+    "test:release": "node --test scripts/preflight-online-release.node-test.cjs scripts/android-startup.node-test.cjs scripts/android-cold-start.node-test.cjs",
     "eas-build-pre-install": "node scripts/preflight-online-release.cjs worker"
   },
   "private": true,
