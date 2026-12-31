@@ -75,7 +75,7 @@ No signing key is shipped or generated. The CI-only preparation removes the temp
 
 ## Review status
 
-- Offline release guard tests: 10/10.
+- Offline release guard tests: 13/13 (including cold-start evidence parser fixtures).
 - Mobile Jest tests: 125/125; TypeScript, ESLint, and Android Hermes export passed.
 - Actual native Expo prebuild passed; generated Gradle properties and release
   block show both optimizers disabled. Keep rules are present.
@@ -96,3 +96,19 @@ to the original Play upload key, strictly increasing versionCode, bundletool
 validation and 16 KB native compatibility. Verify cold launch on Android 10 and
 16 and licensed internal-track login/chat/device billing before publication.
 Do not replace the upload key, register another app, or upload automatically.
+
+## Optional CI-only actual cold-start gate (review pending)
+
+After compiling and verifying the unsigned release, the existing hosted Linux
+job can run scripts/ci-android-cold-start.sh. It installs only the disposable
+API 36 x86_64 emulator, uses Google's official bundletool 1.18.3 with the
+release asset SHA-256 pin, validates package and unchanged AAB bytes, creates a
+test APK using only the byte-pinned public Expo debug keystore, verifies
+AAB 16 KB packaging and APK zip alignment, checks two cold
+launches for a live foreground MainActivity and the actual native sign-in UI,
+and fails if the app has a crash-buffer entry. Its 20 minute step timeout,
+KVM, memory and disk checks fail explicitly if infrastructure cannot run it.
+No credentials, sign-ins, paid jobs, Play operations, or additional artifact
+uploads are invoked. The unsigned AAB remains unchanged; the disposable test
+APK and AVD are removed. This gate is not yet executed remotely; API 29 and
+physical-device/role workflows remain separate validation.
